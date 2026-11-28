@@ -1,6 +1,7 @@
 # Desplegar MTO en OpenShift
 
-Un entorno (`staging` o `prod`) en OpenShift, con varias replicas de cada servicio. Dos piezas:
+Un entorno (`staging` o `prod`) en OpenShift, con varias replicas de cada servicio. Sin cluster todavia, los
+mismos charts se prueban en un tercer entorno, `local`, sobre kind en tu maquina: `local/README.md`. Dos piezas:
 
 - **Ansible** (`ansible/`) prepara el cluster y el proyecto una vez y cada vez que cambia un secreto: los
   operadores, el proyecto con su cuota, los secretos del vault y la Application raiz de Argo CD.
@@ -16,9 +17,11 @@ deploy/
 │   ├── charts/mto-infra/          PostgreSQL (CloudNativePG), RabbitMQ, Redis y Keycloak (RHBK)
 │   ├── charts/mto-realm/          el realm: un Job con keycloak-config-cli y otro que lo comprueba
 │   ├── values/{base,staging,prod} los values de cada Application
+│   ├── values/local               los del entorno local sobre kind (local/)
 │   ├── schemas/                   el esquema de la Route para kubeconform
 │   └── scripts/render.sh          renderiza un entorno como Argo CD
-└── keycloak/                      build_realm_import.py y un ejemplo de overrides
+├── keycloak/                      build_realm_import.py y un ejemplo de overrides
+└── local/                         el entorno local: un cluster de kind, los operadores de upstream y los charts por ondas
 ```
 
 ## Requisitos
@@ -252,6 +255,19 @@ Cada servicio Spring lleva un ServiceMonitor que pide un token a Keycloak con `m
 lee la monitorizacion de proyectos de usuario de OpenShift, que el role `projects` activa. El backoffice y el
 frontal no exponen Prometheus.
 
+## Fuera de OpenShift
+
+Los charts renderizan por defecto lo de OpenShift, y lo que solo existe alli se apaga con un value, que es lo
+que hace el entorno `local` (`values/local/`, `local/README.md`); staging y prod no los tocan:
+
+| value | por defecto | fuera de OpenShift |
+|---|---|---|
+| `route.enabled` (`mto-service`), `keycloak.route.enabled` (`mto-infra`) | la Route | `false`, y `service.type: NodePort` con `service.nodePort` (o `extraPorts[].nodePort`), y `keycloak.nodePort` |
+| `serviceMonitor.enabled`, `hpa.enabled`, `pdb.enabled` | lo que diga `values/base` | `false` donde no hay Prometheus Operator ni metrics-server |
+| `rabbitmq.openshiftSecurityContext` | `true`: sin el UID fijo del operador, que la SCC no admite | `false`: sin SCC, el pod necesita ese UID |
+| `redis.runAsUser` | vacio: el UID lo pone la SCC | el de la imagen, si arranca como root |
+| una anotacion del Service a `null` (el serving cert de `mto-field`) | | se quita |
+
 ## Lo que no hace
 
 - Copias de PostgreSQL: el `Cluster` de CloudNativePG no lleva `backup` (un `barmanObjectStore` hacia un
@@ -273,7 +289,7 @@ kubeconform -strict -summary \
 (cd deploy/ansible && ansible-playbook -i inventories/staging site.yml --syntax-check && ansible-lint --offline site.yml roles)
 ```
 
-Es lo que hace el job `deploy` del CI, con los dos entornos (produccion, con `RENDER_IMAGE_TAG`: sin las
+Es lo que hace el job `deploy` del CI, con los tres entornos (el local, para que no se pudra; produccion, con `RENDER_IMAGE_TAG`: sin las
 etiquetas de sus imagenes, la revision de su realm y la version de Redis y de Python no renderiza, *Promover a
 produccion*). El job `realm` prueba el camino del realm contra
 un Keycloak limpio: `build_realm_import.py`, keycloak-config-cli dos veces y `check_applied_realm.py

@@ -25,7 +25,7 @@ spec:
         {{- include "mto-realm.clone" . | nindent 8 }}
       containers:
         - name: check
-          image: {{ .Values.images.python }}
+          image: {{ include "mto-realm.image" (dict "image" .Values.images.python "value" "images.python" "context" .) }}
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:

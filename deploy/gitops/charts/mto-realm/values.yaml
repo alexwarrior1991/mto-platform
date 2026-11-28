@@ -7,6 +7,8 @@ global: {}
 # repositorio no cambia lo renderizado.
 git:
   baseUrl: https://github.com/alexwarrior1991
+  # En produccion (global.environment: prod) el chart rechaza la revision vacia y las ramas que se mueven
+  # (master, main, HEAD): lleva la suya, una etiqueta, en values/prod/realm.yaml.
   revision: master
   repositories:
     - mto-platform
@@ -19,8 +21,10 @@ git:
     - mto-users
     - mto-field
     - mto-backoffice
-  # Secret opcional con la clave "token" para repositorios privados (lo crea Ansible).
-  tokenSecret: ""
+  # Secret con la clave "token" para repositorios privados. Es opcional: el role secrets de deploy/ansible lo
+  # crea solo si el vault trae vault_git_token (y lo quita si deja de traerlo), y el Job lo lee si existe; sin
+  # el, clona sin credenciales. Vacio, el Job ni lo mira.
+  tokenSecret: mto-git
 
 # Keycloak al que se aplica: su Service, sin pasar por el router. El 'iss' no cambia (hostname fijo).
 keycloak:
@@ -36,8 +40,10 @@ clientSecrets: mto-keycloak-client-secrets
 overrides: {}
 
 images:
+  # Staging sigue la ultima. En produccion el chart rechaza latest: values/prod/realm.yaml lleva la suya.
   python: registry.access.redhat.com/ubi9/python-312:latest
-  keycloakConfigCli: docker.io/adorsys/keycloak-config-cli:6.4.0-26
+  # La version (la 6.4.0 para Keycloak 26) y su digest.
+  keycloakConfigCli: docker.io/adorsys/keycloak-config-cli:6.4.0-26@sha256:44fcacaba522c159f4bb23a6bef0dd9e82291c5c84be3ed0ada77f6ff4663fd4
 
 resources:
   requests:

@@ -41,6 +41,7 @@ spec:
     enabled: false
   resources:
     {{- toYaml .Values.keycloak.resources | nindent 4 }}
+{{- if .Values.keycloak.route.enabled }}
 ---
 apiVersion: route.openshift.io/v1
 kind: Route
@@ -60,3 +61,29 @@ spec:
   tls:
     termination: edge
     insecureEdgeTerminationPolicy: Redirect
+{{- end }}
+{{- if .Values.keycloak.nodePort.enabled }}
+---
+# Donde no hay Routes (el entorno local sobre kind): el HTTP de Keycloak en un puerto del nodo, y dentro del
+# cluster en el puerto de su URL publica. Los pods son los del StatefulSet del operador.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Values.keycloak.name }}-nodeport
+  labels:
+    {{- include "mto-infra.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  type: NodePort
+  selector:
+    app: keycloak
+    app.kubernetes.io/instance: {{ .Values.keycloak.name }}
+  ports:
+    - name: http
+      port: {{ .Values.keycloak.nodePort.port }}
+      targetPort: 8080
+      {{- with .Values.keycloak.nodePort.nodePort }}
+      nodePort: {{ . }}
+      {{- end }}
+{{- end }}

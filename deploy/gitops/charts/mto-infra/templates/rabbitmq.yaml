@@ -24,6 +24,7 @@ spec:
     # sobreviven a la caida de uno. Las exclusivas de las replicas de mto-field siguen siendo clasicas.
     additionalConfig: |
       cluster_partition_handling = pause_minority
+  {{- if .Values.rabbitmq.openshiftSecurityContext }}
   # En OpenShift el UID lo pone la SCC restricted-v2: sin el securityContext fijo del operador.
   override:
     statefulSet:
@@ -35,3 +36,4 @@ spec:
             initContainers:
               - name: setup-container
                 securityContext: {}
+  {{- end }}

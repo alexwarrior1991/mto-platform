@@ -14,3 +14,8 @@ rabbitmq:
     size: 20Gi
 keycloak:
   instances: 2
+# La imagen de Redis de produccion: una version concreta de registry.redhat.io/rhel9/redis-7, por su digest
+# (o por una etiqueta que no se mueva), la que staging tiene desplegada y probada. Vacia, o latest, el chart no
+# renderiza (deploy/README.md, Promover a produccion).
+redis:
+  image: ""

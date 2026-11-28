@@ -1,6 +1,7 @@
 # Desplegar MTO en OpenShift
 
-Un entorno (`staging` o `prod`) en OpenShift, con varias replicas de cada servicio. Dos piezas:
+Un entorno (`staging` o `prod`) en OpenShift, con varias replicas de cada servicio. Sin cluster todavia, los
+mismos charts se prueban en un tercer entorno, `local`, sobre kind en tu maquina: `local/README.md`. Dos piezas:
 
 - **Ansible** (`ansible/`) prepara el cluster y el proyecto una vez y cada vez que cambia un secreto: los
   operadores, el proyecto con su cuota, los secretos del vault y la Application raiz de Argo CD.
@@ -16,9 +17,11 @@ deploy/
 │   ├── charts/mto-infra/          PostgreSQL (CloudNativePG), RabbitMQ, Redis y Keycloak (RHBK)
 │   ├── charts/mto-realm/          el realm: un Job con keycloak-config-cli y otro que lo comprueba
 │   ├── values/{base,staging,prod} los values de cada Application
+│   ├── values/local               los del entorno local sobre kind (local/)
 │   ├── schemas/                   el esquema de la Route para kubeconform
 │   └── scripts/render.sh          renderiza un entorno como Argo CD
-└── keycloak/                      build_realm_import.py y un ejemplo de overrides
+├── keycloak/                      build_realm_import.py y un ejemplo de overrides
+└── local/                         el entorno local: un cluster de kind, los operadores de upstream y los charts por ondas
 ```
 
 ## Requisitos
@@ -58,6 +61,11 @@ ansible-vault encrypt inventories/staging/group_vars/all/vault.yml
 ansible-playbook -i inventories/staging site.yml --ask-vault-pass
 ```
 
+Lo primero que hace el playbook, antes de entrar en el cluster, es negarse a seguir con los valores de ejemplo:
+una API o unos values de `example.com`, o un inventario con algo obligatorio vacio (la revision de produccion
+llega vacia, *Promover a produccion*). Los values que mira son los de este checkout: Argo CD leera los de la
+revision que siga el entorno, asi que hay que subirlos.
+
 A partir de ahi Argo CD sincroniza solo. Las etiquetas del playbook (`operators`, `projects`, `secrets`,
 `argocd`) ejecutan una parte: cambiar un secreto es `--tags secrets`.
 
@@ -78,7 +86,8 @@ proyecto: los nombres de host lo dicen).
 
 La Application raiz renderiza `gitops/apps` con `values-<entorno>.yaml`, y Ansible le pasa el repositorio y la
 revision del inventario (`argocd_repo_url`, `argocd_target_revision`): la raiz y sus hijas siguen la misma, y
-promover un entorno es cambiar la de su inventario. Cada hija espera a que la onda anterior este sana:
+promover un entorno es cambiar la de su inventario. Staging sigue `master`; la de produccion llega vacia y el
+playbook no sigue sin una etiqueta o un commit (*Promover a produccion*). Cada hija espera a que la onda anterior este sana:
 
 | onda | Application | por que ahi |
 |---|---|---|
@@ -113,7 +122,8 @@ entorno (`ansible/vault.example.yml` dice que lleva; el real se cifra con `ansib
 | `mto-keycloak-admin` | `username`, `password` | Keycloak (administrador de arranque) y los Jobs del realm |
 | `mto-keycloak-client-secrets` | `KC_CLIENT_SECRET_<CLIENTID>` (los nueve clientes confidenciales) y `KC_SMTP_PASSWORD` | el Job del realm (los pone en Keycloak) y cada servicio el suyo |
 | `mto-smtp` | `username`, `password` | `mto-notification` |
-| `ghcr-pull`, `mto-git` | | la cuenta `default` del proyecto y el Job del realm, si los repositorios o las imagenes son privados |
+| `ghcr-pull` | `.dockerconfigjson` | la cuenta `default` del proyecto, si las imagenes son privadas (`vault_ghcr_token`; vacio, no se crea) |
+| `mto-git` | `token` | el Job del realm, si los repositorios son privados (`vault_git_token`; vacio, no se crea, o se quita). El chart lo nombra siempre (`git.tokenSecret`) como opcional: si existe clona con el, si no, sin credenciales |
 
 Una contrasena de PostgreSQL cambiada la vuelve a poner CloudNativePG (etiqueta `cnpg.io/reload`); el
 servicio la lee al reiniciarse. Un secreto de cliente cambiado lo pone el Job del realm en la siguiente
@@ -138,8 +148,9 @@ secretos fijos.
 
 Argo CD solo sincroniza cuando lo renderizado cambia, y el chart no cambia porque cambie una parcial en
 otro repositorio: el realm se vuelve a aplicar al cambiar `git.revision` o los `overrides`, o con un Sync de
-`mto-<entorno>-realm` a mano. En produccion, `git.revision` fijada a una etiqueta comun a los repositorios
-hace que el realm cambie solo cuando se promueve.
+`mto-<entorno>-realm` a mano. Staging clona `master`. En produccion, `git.revision`
+(`values/prod/realm.yaml`) es una etiqueta comun a los repositorios, para que el realm cambie solo cuando se
+promueve: llega vacia, y sin ella, o con una rama, el chart no renderiza (*Promover a produccion*).
 
 `mto-metrics-svc` (`keycloak/mto-metrics-cross-service.json`) es la cuenta con la que Prometheus raspa
 `/actuator/prometheus`: `ops-metrics` de los ocho API y sus ocho audiencias.
@@ -167,12 +178,34 @@ Lo que cada servicio necesita para correr con mas de una, y donde esta:
   `terminationGracePeriodSeconds: 75` y un timeout de la Route de una noche. Cada pod es una replica del bus
   (su id, el nombre del pod).
 - **`mto-gateway`** confia en las cabeceras del router (`SERVER_FORWARD_HEADERS_STRATEGY=framework`) y llama a
-  cada servicio por su Service. **`mto-frontend`** llega al gateway por el FQDN de su Service (el resolver de
+  cada servicio por su Service. La IP del cliente que apuntan los servicios no sale de ahi, sino de
+  `global.gatewayTrustedProxies` (*La IP del cliente*). **`mto-frontend`** llega al gateway por el FQDN de su Service (el resolver de
   nginx no usa los dominios de busqueda).
 - Ningun pod recibe las variables de enlace de los Services (`enableServiceLinks: false`): `MTO_STOCK_PORT`
   y las demas se leerian como propiedades.
 - Las conexiones a PostgreSQL: seis servicios con su pool de 10 y el HPA al maximo, mas Keycloak con 20 por
   instancia; `max_connections` de `mto-infra` lleva la cuenta.
+
+## La IP del cliente
+
+Los servicios apuntan en su auditoria la IP de quien hace un cambio, y la leen del `X-Forwarded-For` que les
+escribe `mto-gateway`. El gateway solo se cree el que le llega de los proxies de
+`global.gatewayTrustedProxies` (`values/<entorno>/common.yaml`, que llega al gateway como
+`GATEWAY_TRUSTED_PROXIES`: IP o CIDR separados por comas; README de `mto-gateway`, *De donde viene la
+llamada*). **Llega vacio y hay que ponerlo en cada cluster**: sin el, lo que queda en la auditoria es la IP
+del router, o la del pod de `mto-frontend` o de `mto-backoffice` que llamo.
+
+- Que rangos: los de quienes abren la conexion con el gateway. El router: si corre en la red del host
+  (`oc -n openshift-ingress get pods -o wide`: sus IP son las de los nodos), los nodos donde corre; si no, la
+  red de pods. Y la red de pods (`oc get network.config cluster -o jsonpath='{.spec.clusterNetwork}'`), porque
+  el nginx de `mto-frontend` (que deja pasar el `X-Forwarded-For` del router) y `mto-backoffice` llaman por
+  el Service.
+- Solo rangos de proxies. Quien esta en uno escribe la IP que se apunta, y con la red de pods entera eso es
+  cualquier pod del cluster que alcance el Service del gateway: lo que la acota es una NetworkPolicy, que este
+  directorio todavia no trae.
+- Por eso el chart no obliga a ponerlo ni en produccion, al reves que con las etiquetas de las imagenes:
+  vacio es el valor seguro (la IP apuntada nunca la elige el cliente), el correcto solo se sabe con el
+  cluster delante, y un rango de mas es peor que ninguno. Un rango mal escrito impide arrancar al gateway.
 
 ## Promover a produccion
 
@@ -192,12 +225,28 @@ sincronizar, con el motivo, en vez de desplegar lo ultimo que se publico. Cada s
 - **Donde.** En `values/prod/<servicio>.yaml`, `image.tag: sha-<commit>`, los diez: `notification`,
   `configuration`, `stock`, `users`, `maintenance`, `resources`, `field`, `gateway`, `backoffice` y
   `frontend`. Cada servicio la suya: no comparten commit.
-- **Como llega.** Un commit en este repositorio con esas etiquetas, y la revision que sigue produccion
-  (`argocd_target_revision` de `inventories/prod`), que es la de la raiz y la de sus hijas.
+- **El realm.** Tampoco sigue `master`: `git.revision` de `values/prod/realm.yaml` es una etiqueta puesta en
+  `mto-platform` y en los nueve repositorios que clona el Job (`git.repositories` del chart `mto-realm`), la
+  misma en todos, sobre los commits que staging tiene aplicados. Tiene que ser una etiqueta: el Job clona con
+  `git clone --branch`, que no acepta un commit. **Llega vacia**; vacia, o con `master`, `main` o `HEAD`, el
+  chart no renderiza y la Application `realm` queda sin sincronizar, con el motivo.
+- **Las imagenes de la infraestructura.** Las que eligen los charts llevan version: PostgreSQL
+  (`postgres.imageName`, la menor y su digest) y keycloak-config-cli (su version y su digest), iguales en los
+  dos entornos. Las dos de Red Hat siguen `latest` en staging, y en produccion el chart las rechaza asi:
+  `redis.image` (`values/prod/infra.yaml`) e `images.python` (`values/prod/realm.yaml`) **llegan vacias** y se
+  rellenan con el digest de la que staging tiene desplegada (el `imageID` del pod, como arriba, o
+  `skopeo inspect --format '{{.Digest}}' docker://registry.redhat.io/rhel9/redis-7:latest`):
+  `registry.redhat.io/rhel9/redis-7@sha256:...`. Las de RabbitMQ y Keycloak las elige cada operador, con su
+  version.
+- **Como llega.** Un commit en este repositorio con esas etiquetas y esa revision, y la revision que sigue
+  produccion (`argocd_target_revision` de `inventories/prod`), que es la de la raiz y la de sus hijas: una
+  etiqueta o un commit de este repositorio que contenga ese commit. **Llega vacia**, y el role `argocd` se
+  niega a crear la Application raiz de produccion sin ella o con una rama (`master`, `main`, `HEAD`): con
+  una rama, cada push llegaria a produccion sin que nadie lo promoviera.
 - **Comprobarlo.** `deploy/gitops/scripts/render.sh prod /tmp/render/prod` renderiza como Argo CD: falla,
-  diciendo que servicio, mientras falte una. El CI renderiza produccion con una etiqueta de ejemplo
-  (`RENDER_IMAGE_TAG=sha-0000000`) para comprobar los charts y el resto de los values, asi que **no** avisa
-  de una etiqueta sin poner: eso lo dice el render sin la variable, y Argo CD.
+  diciendo que servicio (o el realm, o la infraestructura), mientras falte una. El CI renderiza produccion con
+  una etiqueta, una revision y unas imagenes de ejemplo (`RENDER_IMAGE_TAG=sha-0000000`) para comprobar los charts y el resto de los values,
+  asi que **no** avisa de una sin poner: eso lo dice el render sin la variable, y Argo CD.
 
 ## Metricas
 
@@ -205,6 +254,19 @@ Cada servicio Spring lleva un ServiceMonitor que pide un token a Keycloak con `m
 `client_credentials`, su secreto en `mto-keycloak-client-secrets`) y raspa `/actuator/prometheus` con el. Lo
 lee la monitorizacion de proyectos de usuario de OpenShift, que el role `projects` activa. El backoffice y el
 frontal no exponen Prometheus.
+
+## Fuera de OpenShift
+
+Los charts renderizan por defecto lo de OpenShift, y lo que solo existe alli se apaga con un value, que es lo
+que hace el entorno `local` (`values/local/`, `local/README.md`); staging y prod no los tocan:
+
+| value | por defecto | fuera de OpenShift |
+|---|---|---|
+| `route.enabled` (`mto-service`), `keycloak.route.enabled` (`mto-infra`) | la Route | `false`, y `service.type: NodePort` con `service.nodePort` (o `extraPorts[].nodePort`), y `keycloak.nodePort` |
+| `serviceMonitor.enabled`, `hpa.enabled`, `pdb.enabled` | lo que diga `values/base` | `false` donde no hay Prometheus Operator ni metrics-server |
+| `rabbitmq.openshiftSecurityContext` | `true`: sin el UID fijo del operador, que la SCC no admite | `false`: sin SCC, el pod necesita ese UID |
+| `redis.runAsUser` | vacio: el UID lo pone la SCC | el de la imagen, si arranca como root |
+| una anotacion del Service a `null` (el serving cert de `mto-field`) | | se quita |
 
 ## Lo que no hace
 
@@ -227,7 +289,8 @@ kubeconform -strict -summary \
 (cd deploy/ansible && ansible-playbook -i inventories/staging site.yml --syntax-check && ansible-lint --offline site.yml roles)
 ```
 
-Es lo que hace el job `deploy` del CI, con los dos entornos (produccion, con `RENDER_IMAGE_TAG`: sin las
-etiquetas de sus imagenes no renderiza, *Promover a produccion*). El job `realm` prueba el camino del realm contra
+Es lo que hace el job `deploy` del CI, con los tres entornos (el local, para que no se pudra; produccion, con `RENDER_IMAGE_TAG`: sin las
+etiquetas de sus imagenes, la revision de su realm y la version de Redis y de Python no renderiza, *Promover a
+produccion*). El job `realm` prueba el camino del realm contra
 un Keycloak limpio: `build_realm_import.py`, keycloak-config-cli dos veces y `check_applied_realm.py
 --no-dev-users --overrides`.

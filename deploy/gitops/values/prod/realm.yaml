@@ -1,0 +1,12 @@
+# La revision de la que el Job del realm clona los repositorios en produccion: una etiqueta comun a
+# mto-platform y a los nueve hermanos (git clone --branch: un commit no vale), la que ya paso por staging. Vacia, o una rama (master, main, HEAD),
+# el chart no renderiza (deploy/README.md, Promover a produccion): el realm de produccion cambia cuando se
+# promueve, no cuando alguien sube una parcial a master.
+git:
+  revision: ""
+
+# La imagen de Python de los Jobs del realm en produccion: una version concreta de
+# registry.access.redhat.com/ubi9/python-312, por su digest (o por una etiqueta que no se mueva). Vacia, o
+# latest, el chart no renderiza (deploy/README.md, Promover a produccion).
+images:
+  python: ""

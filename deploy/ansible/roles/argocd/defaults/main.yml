@@ -1,4 +1,5 @@
 argocd_namespace: openshift-gitops
 argocd_instance: openshift-gitops
 argocd_repo_url: https://github.com/alexwarrior1991/mto-platform.git
+# La de cada inventario: staging sigue master; produccion, una etiqueta o un commit (llega vacia).
 argocd_target_revision: master

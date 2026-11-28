@@ -24,11 +24,14 @@ spec:
       enableServiceLinks: false
       securityContext:
         runAsNonRoot: true
+        {{- with .Values.redis.runAsUser }}
+        runAsUser: {{ . }}
+        {{- end }}
         seccompProfile:
           type: RuntimeDefault
       containers:
         - name: redis
-          image: {{ .Values.redis.image }}
+          image: {{ include "mto-infra.image" (dict "image" .Values.redis.image "value" "redis.image" "context" .) }}
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:

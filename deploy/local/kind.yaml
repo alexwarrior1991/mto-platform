@@ -1,0 +1,28 @@
+# El cluster de kind del entorno local: un nodo, con los NodePort de lo que se abre desde fuera publicados en
+# localhost, en los mismos puertos que el entorno de compose (por eso no pueden estar arriba los dos a la vez).
+# Cada containerPort es el nodePort de un Service de deploy/gitops/values/local/.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      # Keycloak: http://auth.mto.local:8082 (keycloak.nodePort de infra.yaml).
+      - containerPort: 30082
+        hostPort: 8082
+        listenAddress: 127.0.0.1
+      # mto-frontend: http://localhost:4200.
+      - containerPort: 30420
+        hostPort: 4200
+        listenAddress: 127.0.0.1
+      # mto-backoffice: http://localhost:8085.
+      - containerPort: 30085
+        hostPort: 8085
+        listenAddress: 127.0.0.1
+      # mto-gateway, la API: http://localhost:8090.
+      - containerPort: 30090
+        hostPort: 8090
+        listenAddress: 127.0.0.1
+      # El gRPC de mto-field, en claro: localhost:9094.
+      - containerPort: 30094
+        hostPort: 9094
+        listenAddress: 127.0.0.1

@@ -164,8 +164,10 @@ jobs:
           bash -n keycloak/apply-partials.sh
           bash -n scripts/e2e.sh
           bash -n deploy/gitops/scripts/render.sh
+          for script in deploy/local/*.sh; do bash -n "$script"; done
           sudo apt-get install -y --no-install-recommends shellcheck >/dev/null 2>&1 || true
           command -v shellcheck >/dev/null && shellcheck keycloak/apply-partials.sh scripts/e2e.sh deploy/gitops/scripts/render.sh || true
+          command -v shellcheck >/dev/null && shellcheck -x deploy/local/*.sh || true
 
       # Lo de arriba lee los ficheros; lo que Keycloak hace con ellos solo se ve aplicandolos. Una
       # importacion parcial con OVERWRITE sustituye el cliente entero, y los ficheros de desarrollo
@@ -244,7 +246,8 @@ jobs:
           docker logs --tail 200 keycloak-deploy || true
 
   # deploy/: los charts de Argo CD y el playbook de Ansible. Sin cluster: helm lint y helm template de cada
-  # Application de los dos entornos tal como las renderizaria Argo CD (deploy/gitops/scripts/render.sh),
+  # Application de los tres entornos (los dos de OpenShift y el local sobre kind, deploy/local) tal como las
+  # renderizaria Argo CD (deploy/gitops/scripts/render.sh),
   # kubeconform sobre el resultado (los CRD de los operadores, del catalogo de datree; la Route, de
   # deploy/gitops/schemas), y ansible-lint y --syntax-check del playbook.
   deploy:
@@ -271,16 +274,24 @@ jobs:
         run: |
           helm lint apps -f apps/values-staging.yaml
           helm lint apps -f apps/values-prod.yaml
+          helm lint apps -f apps/values-local.yaml
+          helm lint charts/mto-infra -f values/local/common.yaml -f values/local/infra.yaml
+          helm lint charts/mto-realm -f values/base/realm.yaml -f values/local/common.yaml
+          helm lint charts/mto-service -f values/base/spring.yaml -f values/base/rabbitmq.yaml \
+            -f values/base/field.yaml -f values/local/common.yaml -f values/local/field.yaml
           helm lint charts/mto-infra -f values/staging/common.yaml -f values/staging/infra.yaml
           helm lint charts/mto-realm -f values/base/realm.yaml -f values/staging/common.yaml
           helm lint charts/mto-service -f values/base/spring.yaml -f values/base/rabbitmq.yaml \
             -f values/base/field.yaml -f values/staging/common.yaml
 
-      - name: Render both environments as Argo CD would
+      - name: Render the environments as Argo CD would
         run: |
+          # El local (deploy/local) se despliega con este mismo render: que no se pudra sin que nadie lo vea.
+          deploy/gitops/scripts/render.sh local "$RUNNER_TEMP/render/local"
           deploy/gitops/scripts/render.sh staging "$RUNNER_TEMP/render/staging"
-          # Produccion no renderiza sin la etiqueta de cada imagen (el paso de abajo): aqui se le da una de
-          # ejemplo, para comprobar los charts y el resto de sus values.
+          # Produccion no renderiza sin la etiqueta de cada imagen, sin la revision de su realm ni sin la version
+          # de Redis y de Python (los pasos de abajo): aqui se les da una de ejemplo, para comprobar los charts y
+          # el resto de sus values.
           RENDER_IMAGE_TAG=sha-0000000 deploy/gitops/scripts/render.sh prod "$RUNNER_TEMP/render/prod"
 
       - name: Validate the manifests
@@ -290,6 +301,15 @@ jobs:
             -schema-location 'deploy/gitops/schemas/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
             -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
             "$RUNNER_TEMP"/render/*/*.yaml
+
+      # El entorno local es Kubernetes a secas (kind): nada de lo que solo existe en OpenShift, ni lo que
+      # atienden operadores que alli no se instalan.
+      - name: The local environment renders nothing that only OpenShift has
+        run: |
+          if grep -n -E '^kind: (Route|ServiceMonitor|Certificate|HorizontalPodAutoscaler)$|openshift\.io/' \
+               "$RUNNER_TEMP"/render/local/mto-*.yaml; then
+            echo "El entorno local renderiza algo que kind no tiene"; exit 1
+          fi
 
       # La regla del backoffice: su cookie de afinidad no existe con TLS passthrough, y el chart lo rechaza.
       - name: A cookie route cannot be passthrough
@@ -315,6 +335,54 @@ jobs:
           render --set global.environment=prod --set-string image.tag=sha-0000000
           render --set global.environment=staging
           render
+
+      # El realm de produccion tampoco sigue master: sin revision o con una rama que se mueve el chart no
+      # renderiza; con una etiqueta, si, y los demas entornos siguen como estaban.
+      - name: Production refuses a moving revision for the realm
+        working-directory: deploy/gitops
+        run: |
+          # Con una imagen de Python con version: en produccion el chart tambien rechaza la que sigue latest (el
+          # paso siguiente), y aqui solo se mira la revision.
+          python=registry.access.redhat.com/ubi9/python-312@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          render() {
+            helm template x charts/mto-realm -f values/base/realm.yaml "$@" --set-string "images.python=$python" >/dev/null 2>&1
+          }
+          for revision in "" master main HEAD; do
+            if render -f values/prod/common.yaml --set-string "git.revision=$revision"; then
+              echo "El chart acepto '$revision' como revision del realm en produccion"; exit 1
+            fi
+          done
+          if render -f values/prod/common.yaml -f values/prod/realm.yaml; then
+            echo "values/prod/realm.yaml renderiza sin revision"; exit 1
+          fi
+          render -f values/prod/common.yaml --set-string git.revision=v1.0.0
+          render -f values/staging/common.yaml
+
+      # Ni las imagenes de la infraestructura que eligen los charts: en produccion, con latest o sin version
+      # no renderizan; con un digest o una etiqueta concreta, si, y staging sigue como estaba.
+      - name: Production refuses floating infrastructure images
+        working-directory: deploy/gitops
+        run: |
+          digest=sha256:0000000000000000000000000000000000000000000000000000000000000000
+          infra() { helm template x charts/mto-infra "$@" >/dev/null 2>&1; }
+          realm() { helm template x charts/mto-realm -f values/base/realm.yaml --set-string git.revision=v1.0.0 "$@" >/dev/null 2>&1; }
+          for image in "" registry.redhat.io/rhel9/redis-7 registry.redhat.io/rhel9/redis-7:latest; do
+            if infra -f values/prod/common.yaml --set-string "redis.image=$image"; then
+              echo "El chart acepto '$image' como imagen de Redis en produccion"; exit 1
+            fi
+            if realm -f values/prod/common.yaml --set-string "images.python=$image"; then
+              echo "El chart acepto '$image' como imagen de Python en produccion"; exit 1
+            fi
+          done
+          if infra -f values/prod/common.yaml --set-string postgres.imageName=ghcr.io/cloudnative-pg/postgresql:latest \
+               --set-string "redis.image=x@$digest"; then
+            echo "El chart acepto latest como imagen de PostgreSQL en produccion"; exit 1
+          fi
+          infra -f values/prod/common.yaml --set-string "redis.image=registry.redhat.io/rhel9/redis-7@$digest"
+          infra -f values/prod/common.yaml --set-string redis.image=registry.example.com:5000/redis:7.4
+          realm -f values/prod/common.yaml --set-string "images.python=registry.access.redhat.com/ubi9/python-312@$digest"
+          infra -f values/staging/common.yaml
+          realm -f values/staging/common.yaml
 
       - name: Set up Python
         uses: actions/setup-python@v6

@@ -8,6 +8,13 @@ global:
   keycloakUrl: https://mto-auth.apps.staging.example.com
   frontendUrl: https://mto.apps.staging.example.com
   backofficeUrl: https://mto-backoffice.apps.staging.example.com
+  # Los proxies que hay delante de mto-gateway, a los que se les cree el X-Forwarded-For (GATEWAY_TRUSTED_PROXIES):
+  # IP o CIDR separados por comas. Es de cada cluster y HAY QUE PONERLO: los nodos del router si corre en la
+  # red del host, o la red de pods si no, mas la red de pods por el nginx de mto-frontend y por mto-backoffice,
+  # que llaman al gateway por su Service (deploy/README.md, La IP del cliente). Vacio, en la auditoria de los
+  # servicios queda la IP del router o del pod que llamo, nunca la del cliente. Solo rangos de proxies: quien
+  # este en uno escribe la IP que se apunta.
+  gatewayTrustedProxies: ""
   # Un colector OTLP (Red Hat build of OpenTelemetry, por ejemplo); sin el, sin trazas.
   tracing:
     enabled: false

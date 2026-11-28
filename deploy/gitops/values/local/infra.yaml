@@ -1,0 +1,54 @@
+# local: una instancia de cada cosa, con lo minimo. Los operadores son los de upstream (deploy/local/operators.sh).
+postgres:
+  instances: 1
+  storage:
+    size: 2Gi
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 1Gi
+  parameters:
+    max_connections: "200"
+rabbitmq:
+  # Un nodo: las colas siguen siendo quorum (values/base/rabbitmq.yaml), con un solo miembro.
+  replicas: 1
+  # Sin SCC que ponga el UID: el securityContext del operador, tal cual.
+  openshiftSecurityContext: false
+  storage:
+    size: 1Gi
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+    limits:
+      memory: 1Gi
+redis:
+  # La de registry.redhat.io pide credenciales de Red Hat, que un cluster de OpenShift ya tiene y kind no: la
+  # oficial de Docker Hub (la misma de compose.yaml), que arranca como root y por eso lleva su UID.
+  image: docker.io/library/redis:7.4-alpine
+  runAsUser: 999
+  maxmemory: 64mb
+  resources:
+    requests:
+      cpu: 20m
+      memory: 32Mi
+    limits:
+      memory: 128Mi
+keycloak:
+  # El mismo recurso Keycloak, que aqui atiende el operador de upstream en vez de RHBK. Sin Route: un NodePort,
+  # y dentro del cluster el puerto de su URL publica.
+  instances: 1
+  route:
+    enabled: false
+  nodePort:
+    enabled: true
+    port: 8082
+    nodePort: 30082
+  resources:
+    requests:
+      cpu: 100m
+      memory: 768Mi
+    limits:
+      memory: 1280Mi

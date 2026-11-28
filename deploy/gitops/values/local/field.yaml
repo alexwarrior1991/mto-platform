@@ -1,0 +1,16 @@
+# gRPC en claro, como en compose: sin el serving cert de OpenShift no hay certificado que montar, asi que ni
+# el perfil grpc-tls, ni su anotacion, ni su volumen. Los dispositivos (el simulador, grpcurl) llegan por
+# localhost:9094.
+env:
+  SPRING_PROFILES_ACTIVE: prod
+  SPRING_GRPC_SERVER_REFLECTION_ENABLED: "true"
+service:
+  type: NodePort
+  annotations:
+    service.beta.openshift.io/serving-cert-secret-name: null
+extraPorts:
+  - name: grpc
+    port: 9090
+    nodePort: 30094
+volumes: []
+volumeMounts: []

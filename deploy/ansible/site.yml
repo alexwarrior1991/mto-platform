@@ -12,7 +12,43 @@
       host: "{{ openshift_api_url }}"
       api_key: "{{ openshift_auth_api_key }}"
       validate_certs: "{{ openshift_validate_certs }}"
+  vars:
+    # Lo que Argo CD va a desplegar en este entorno, tal como esta en este checkout.
+    site_gitops_common: "{{ playbook_dir }}/../gitops/values/{{ mto_environment | default('') }}/common.yaml"
   tasks:
+    # Antes de tocar el cluster: el inventario y los values del entorno llegan con valores de ejemplo
+    # (example.com) y algunos vacios, y con ellos el playbook no hace nada.
+    - name: Comprobar que el inventario es de un cluster de verdad
+      ansible.builtin.assert:
+        that:
+          - mto_environment | default('', true) | string | length > 0
+          - mto_namespace | default('', true) | string | length > 0
+          - openshift_api_url | default('', true) | string | length > 0
+          - "'example.com' not in (openshift_api_url | default('', true) | string)"
+          - argocd_repo_url | default('', true) | string | length > 0
+          - argocd_target_revision | default('', true) | string | length > 0
+        fail_msg: >-
+          El inventario sigue con valores de ejemplo o vacios. Hay que poner en
+          inventories/{{ mto_environment | default('<entorno>') }}/group_vars/all/main.yml el entorno y su
+          proyecto (mto_environment, mto_namespace), la API del cluster (openshift_api_url, ahora
+          "{{ openshift_api_url | default('') }}": no la de example.com), el repositorio (argocd_repo_url) y la
+          revision que sigue Argo CD (argocd_target_revision, ahora "{{ argocd_target_revision | default('') }}";
+          en produccion llega vacia: deploy/README.md, Promover a produccion).
+        quiet: true
+      tags: [always]
+
+    - name: Comprobar que los values del entorno no son los de ejemplo
+      ansible.builtin.assert:
+        that:
+          - "'example.com' not in (lookup('ansible.builtin.file', site_gitops_common) | from_yaml).global | to_json"
+        fail_msg: >-
+          deploy/gitops/values/{{ mto_environment }}/common.yaml sigue con nombres de example.com en global: el
+          dominio de aplicaciones del cluster (appsDomain), las URLs publicas (keycloakUrl, frontendUrl,
+          backofficeUrl) o el correo (mail). Argo CD desplegaria Routes y un realm con esos nombres. Hay que
+          ponerlos, subirlos a la revision que sigue el entorno y volver a ejecutar.
+        quiet: true
+      tags: [always]
+
     - name: Entrar en el cluster
       ansible.builtin.include_role:
         name: openshift_auth

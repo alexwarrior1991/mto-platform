@@ -602,7 +602,11 @@ en `deploy/README.md`.
 - **`deploy/keycloak/`** monta el realm de un entorno a partir de los mismos ficheros que
   `apply-partials.sh`, en el mismo orden, sin los de desarrollo.
 
-Lo comprueba el job `deploy` del CI (`helm lint`, lo que renderizaria Argo CD en los dos entornos,
+- **`deploy/local/`** levanta esos mismos charts, sin OpenShift, en un cluster de kind en tu maquina (el
+  entorno `local`): para probar el orden de arranque, los operadores y los values antes de tener un cluster
+  (`deploy/local/README.md`, con lo que prueba y lo que no).
+
+Lo comprueba el job `deploy` del CI (`helm lint`, lo que renderizaria Argo CD en los tres entornos,
 `kubeconform`, `ansible-lint` y `--syntax-check`), y el camino del realm, el job `realm`.
 
 ## Parar

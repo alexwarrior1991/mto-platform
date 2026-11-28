@@ -7,7 +7,9 @@ global: {}
 postgres:
   name: mto-postgres
   instances: 3
-  imageName: ghcr.io/cloudnative-pg/postgresql:17
+  # La version menor y su digest, no la etiqueta 17, que se mueve (hoy es esta misma imagen). Subir de menor
+  # es cambiarla aqui: CloudNativePG reinicia las instancias de una en una.
+  imageName: ghcr.io/cloudnative-pg/postgresql:17.11@sha256:70664ebcfa1100361b5bdc28bbf06fdbe08db2dc4ad7bd14de33c5e05fe8ea8e
   storage:
     size: 20Gi
     storageClass: ""
@@ -53,6 +55,10 @@ rabbitmq:
   name: mto-rabbitmq
   replicas: 3
   image: ""
+  # En OpenShift el UID de los pods lo pone la SCC restricted-v2, y el securityContext fijo que les da el
+  # operador (UID 999) no lo admite: se le quita. Fuera de OpenShift (deploy/local) nadie pone otro, y sin el
+  # del operador el contenedor no arranca (runAsNonRoot con una imagen que arranca como root): false.
+  openshiftSecurityContext: true
   storage:
     size: 10Gi
     storageClass: ""
@@ -68,10 +74,14 @@ rabbitmq:
 redis:
   enabled: true
   name: mto-redis
+  # Staging sigue la ultima. En produccion el chart rechaza latest: values/prod/infra.yaml lleva la suya.
   image: registry.redhat.io/rhel9/redis-7:latest
   maxmemory: 256mb
   # Secret con la clave "password" (lo crea Ansible).
   passwordSecret: mto-redis
+  # Vacio en OpenShift, donde el UID lo pone la SCC restricted-v2. Fuera (deploy/local), con una imagen que
+  # arranca como root, el UID con el que corre: sin el, runAsNonRoot no deja arrancar al contenedor.
+  runAsUser: ""
   resources:
     requests:
       cpu: 100m
@@ -88,6 +98,16 @@ keycloak:
   # URL publica (el 'iss' de los tokens). Por defecto, la de global.
   hostname: "{{ .Values.global.keycloakUrl }}"
   routeHost: ""
+  # La Route de OpenShift.
+  route:
+    enabled: true
+  # Donde no hay Routes (el entorno local sobre kind, deploy/local): un Service NodePort con el HTTP de
+  # Keycloak. port es el de la URL publica, para que dentro y fuera del cluster se llegue por la misma;
+  # nodePort, el del nodo (vacio, lo elige Kubernetes).
+  nodePort:
+    enabled: false
+    port: 8080
+    nodePort: ""
   # Secret con username/password del administrador de arranque (lo crea Ansible). Lo usa el Job del realm.
   adminSecret: mto-keycloak-admin
   # Conexiones de cada instancia a PostgreSQL (Keycloak abre hasta 100 por defecto).

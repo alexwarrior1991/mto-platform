@@ -341,7 +341,12 @@ jobs:
       - name: Production refuses a moving revision for the realm
         working-directory: deploy/gitops
         run: |
-          render() { helm template x charts/mto-realm -f values/base/realm.yaml "$@" >/dev/null 2>&1; }
+          # Con una imagen de Python con version: en produccion el chart tambien rechaza la que sigue latest (el
+          # paso siguiente), y aqui solo se mira la revision.
+          python=registry.access.redhat.com/ubi9/python-312@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          render() {
+            helm template x charts/mto-realm -f values/base/realm.yaml "$@" --set-string "images.python=$python" >/dev/null 2>&1
+          }
           for revision in "" master main HEAD; do
             if render -f values/prod/common.yaml --set-string "git.revision=$revision"; then
               echo "El chart acepto '$revision' como revision del realm en produccion"; exit 1

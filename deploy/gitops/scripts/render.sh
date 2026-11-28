@@ -6,9 +6,10 @@
 #
 #   deploy/gitops/scripts/render.sh staging /tmp/render-staging
 #
-# Produccion no renderiza sin la etiqueta de cada imagen (values/prod/<servicio>.yaml), como en Argo CD. Para
-# comprobar los charts y el resto de los values de prod antes de que esten puestas, RENDER_IMAGE_TAG da una de
-# ejemplo a todos los servicios (solo aqui: Argo CD no la ve):
+# Produccion no renderiza sin la etiqueta de cada imagen (values/prod/<servicio>.yaml) ni sin la revision del
+# realm (values/prod/realm.yaml), como en Argo CD. Para comprobar los charts y el resto de los values de prod
+# antes de que esten puestas, RENDER_IMAGE_TAG da una etiqueta de ejemplo a todos los servicios y una revision
+# de ejemplo al realm (solo aqui: Argo CD no las ve):
 #
 #   RENDER_IMAGE_TAG=sha-0000000 deploy/gitops/scripts/render.sh prod /tmp/render-prod
 set -euo pipefail
@@ -39,8 +40,11 @@ awk '
     [ -f "$chart/$fichero" ] && argumentos+=(-f "$chart/$fichero")
   done
   echo "$release: $(( ${#argumentos[@]} / 2 )) ficheros de values"
-  if [ -n "${RENDER_IMAGE_TAG:-}" ] && [ "$path" = "deploy/gitops/charts/mto-service" ]; then
-    argumentos+=(--set-string "image.tag=$RENDER_IMAGE_TAG")
+  if [ -n "${RENDER_IMAGE_TAG:-}" ]; then
+    case "$path" in
+      deploy/gitops/charts/mto-service) argumentos+=(--set-string "image.tag=$RENDER_IMAGE_TAG") ;;
+      deploy/gitops/charts/mto-realm) argumentos+=(--set-string "git.revision=v0.0.0") ;;
+    esac
   fi
   "$helm" template "$release" "$chart" --namespace "$namespace" "${argumentos[@]}" > "$salida/$release.yaml"
 done

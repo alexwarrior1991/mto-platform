@@ -7,6 +7,8 @@ global: {}
 # repositorio no cambia lo renderizado.
 git:
   baseUrl: https://github.com/alexwarrior1991
+  # En produccion (global.environment: prod) el chart rechaza la revision vacia y las ramas que se mueven
+  # (master, main, HEAD): lleva la suya, una etiqueta, en values/prod/realm.yaml.
   revision: master
   repositories:
     - mto-platform

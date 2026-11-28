@@ -6,8 +6,9 @@ openshift_api_url: https://api.example.com:6443
 openshift_validate_certs: true
 
 argocd_repo_url: https://github.com/alexwarrior1991/mto-platform.git
-# La revision que sigue produccion, la raiz y sus hijas: una etiqueta o un commit que ya paso por staging.
-argocd_target_revision: master
+# La revision que sigue produccion, la raiz y sus hijas: una etiqueta o un commit que ya paso por staging,
+# nunca una rama. Llega vacia y el playbook no sigue sin ella (deploy/README.md, Promover a produccion).
+argocd_target_revision: ""
 
 projects_quota:
   requests.cpu: "32"

@@ -1,5 +1,19 @@
 # Argo CD (la instancia de OpenShift GitOps) y la Application raiz del entorno. A partir de aqui todo sale de
 # Git: deploy/gitops/apps genera una Application por pieza, en ondas.
+# Produccion sigue una etiqueta o un commit que ya paso por staging: con una rama, cada push a ella llegaria a
+# produccion sin que nadie lo promoviera.
+- name: Comprobar la revision que va a seguir Argo CD
+  ansible.builtin.assert:
+    that:
+      - argocd_target_revision | default('', true) | string | length > 0
+      - mto_environment != 'prod' or argocd_target_revision not in ['master', 'main', 'HEAD']
+    fail_msg: >-
+      argocd_target_revision de {{ mto_environment }} es "{{ argocd_target_revision | default('', true) }}":
+      tiene que decir que revision de mto-platform sigue Argo CD y, en produccion, ser una etiqueta o un
+      commit que ya paso por staging, no una rama (inventories/{{ mto_environment }}/group_vars/all/main.yml;
+      deploy/README.md, Promover a produccion).
+    quiet: true
+
 - name: Esperar a la instancia de Argo CD de OpenShift GitOps
   kubernetes.core.k8s_info:
     api_version: argoproj.io/v1beta1

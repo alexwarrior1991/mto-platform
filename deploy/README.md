@@ -78,7 +78,8 @@ proyecto: los nombres de host lo dicen).
 
 La Application raiz renderiza `gitops/apps` con `values-<entorno>.yaml`, y Ansible le pasa el repositorio y la
 revision del inventario (`argocd_repo_url`, `argocd_target_revision`): la raiz y sus hijas siguen la misma, y
-promover un entorno es cambiar la de su inventario. Cada hija espera a que la onda anterior este sana:
+promover un entorno es cambiar la de su inventario. Staging sigue `master`; la de produccion llega vacia y el
+playbook no sigue sin una etiqueta o un commit (*Promover a produccion*). Cada hija espera a que la onda anterior este sana:
 
 | onda | Application | por que ahi |
 |---|---|---|
@@ -138,8 +139,9 @@ secretos fijos.
 
 Argo CD solo sincroniza cuando lo renderizado cambia, y el chart no cambia porque cambie una parcial en
 otro repositorio: el realm se vuelve a aplicar al cambiar `git.revision` o los `overrides`, o con un Sync de
-`mto-<entorno>-realm` a mano. En produccion, `git.revision` fijada a una etiqueta comun a los repositorios
-hace que el realm cambie solo cuando se promueve.
+`mto-<entorno>-realm` a mano. Staging clona `master`. En produccion, `git.revision`
+(`values/prod/realm.yaml`) es una etiqueta comun a los repositorios, para que el realm cambie solo cuando se
+promueve: llega vacia, y sin ella, o con una rama, el chart no renderiza (*Promover a produccion*).
 
 `mto-metrics-svc` (`keycloak/mto-metrics-cross-service.json`) es la cuenta con la que Prometheus raspa
 `/actuator/prometheus`: `ops-metrics` de los ocho API y sus ocho audiencias.
@@ -214,12 +216,20 @@ sincronizar, con el motivo, en vez de desplegar lo ultimo que se publico. Cada s
 - **Donde.** En `values/prod/<servicio>.yaml`, `image.tag: sha-<commit>`, los diez: `notification`,
   `configuration`, `stock`, `users`, `maintenance`, `resources`, `field`, `gateway`, `backoffice` y
   `frontend`. Cada servicio la suya: no comparten commit.
-- **Como llega.** Un commit en este repositorio con esas etiquetas, y la revision que sigue produccion
-  (`argocd_target_revision` de `inventories/prod`), que es la de la raiz y la de sus hijas.
+- **El realm.** Tampoco sigue `master`: `git.revision` de `values/prod/realm.yaml` es una etiqueta puesta en
+  `mto-platform` y en los nueve repositorios que clona el Job (`git.repositories` del chart `mto-realm`), la
+  misma en todos, sobre los commits que staging tiene aplicados. Tiene que ser una etiqueta: el Job clona con
+  `git clone --branch`, que no acepta un commit. **Llega vacia**; vacia, o con `master`, `main` o `HEAD`, el
+  chart no renderiza y la Application `realm` queda sin sincronizar, con el motivo.
+- **Como llega.** Un commit en este repositorio con esas etiquetas y esa revision, y la revision que sigue
+  produccion (`argocd_target_revision` de `inventories/prod`), que es la de la raiz y la de sus hijas: una
+  etiqueta o un commit de este repositorio que contenga ese commit. **Llega vacia**, y el role `argocd` se
+  niega a crear la Application raiz de produccion sin ella o con una rama (`master`, `main`, `HEAD`): con
+  una rama, cada push llegaria a produccion sin que nadie lo promoviera.
 - **Comprobarlo.** `deploy/gitops/scripts/render.sh prod /tmp/render/prod` renderiza como Argo CD: falla,
-  diciendo que servicio, mientras falte una. El CI renderiza produccion con una etiqueta de ejemplo
-  (`RENDER_IMAGE_TAG=sha-0000000`) para comprobar los charts y el resto de los values, asi que **no** avisa
-  de una etiqueta sin poner: eso lo dice el render sin la variable, y Argo CD.
+  diciendo que servicio (o el realm), mientras falte una. El CI renderiza produccion con una etiqueta y una
+  revision de ejemplo (`RENDER_IMAGE_TAG=sha-0000000`) para comprobar los charts y el resto de los values,
+  asi que **no** avisa de una sin poner: eso lo dice el render sin la variable, y Argo CD.
 
 ## Metricas
 
@@ -250,6 +260,6 @@ kubeconform -strict -summary \
 ```
 
 Es lo que hace el job `deploy` del CI, con los dos entornos (produccion, con `RENDER_IMAGE_TAG`: sin las
-etiquetas de sus imagenes no renderiza, *Promover a produccion*). El job `realm` prueba el camino del realm contra
+etiquetas de sus imagenes y la revision de su realm no renderiza, *Promover a produccion*). El job `realm` prueba el camino del realm contra
 un Keycloak limpio: `build_realm_import.py`, keycloak-config-cli dos veces y `check_applied_realm.py
 --no-dev-users --overrides`.

@@ -5,6 +5,21 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 {{- end -}}
 
+{{/*
+La revision de la que se clonan los repositorios (git clone --branch: una rama o una etiqueta, no un commit).
+En produccion (global.environment: prod) es una etiqueta comun a todos, la que ya paso por staging: vacia, o una rama que se mueve (master, main, HEAD), el
+chart no renderiza, y la Application del realm queda sin sincronizar en vez de aplicar lo ultimo que se subio.
+En los demas entornos, la que se le de.
+*/}}
+{{- define "mto-realm.revision" -}}
+{{- $revision := toString (default "" .Values.git.revision) -}}
+{{- $environment := toString (default "" (default dict .Values.global).environment) -}}
+{{- if and (eq $environment "prod") (has $revision (list "" "master" "main" "HEAD")) -}}
+{{- fail (printf "mto-realm: en produccion git.revision es obligatoria y no puede ser una rama que se mueve (ahora: %q). Pongase la etiqueta, comun a los repositorios, que ya paso por staging en deploy/gitops/values/prod/realm.yaml (deploy/README.md, Promover a produccion)" $revision) -}}
+{{- end -}}
+{{- required "git.revision es obligatoria" $revision -}}
+{{- end -}}
+
 {{/* El pod que clona los repositorios en /work/repos: comun al Job que aplica y al que comprueba. */}}
 {{- define "mto-realm.clone" -}}
 - name: clone
@@ -19,7 +34,7 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
     - name: GIT_BASE_URL
       value: {{ .Values.git.baseUrl | quote }}
     - name: GIT_REVISION
-      value: {{ .Values.git.revision | quote }}
+      value: {{ include "mto-realm.revision" . | quote }}
     - name: GIT_REPOSITORIES
       value: {{ join " " .Values.git.repositories | quote }}
     {{- with .Values.git.tokenSecret }}

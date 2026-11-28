@@ -279,8 +279,8 @@ jobs:
       - name: Render both environments as Argo CD would
         run: |
           deploy/gitops/scripts/render.sh staging "$RUNNER_TEMP/render/staging"
-          # Produccion no renderiza sin la etiqueta de cada imagen (el paso de abajo): aqui se le da una de
-          # ejemplo, para comprobar los charts y el resto de sus values.
+          # Produccion no renderiza sin la etiqueta de cada imagen ni sin la revision de su realm (los pasos de
+          # abajo): aqui se les da una de ejemplo, para comprobar los charts y el resto de sus values.
           RENDER_IMAGE_TAG=sha-0000000 deploy/gitops/scripts/render.sh prod "$RUNNER_TEMP/render/prod"
 
       - name: Validate the manifests
@@ -315,6 +315,23 @@ jobs:
           render --set global.environment=prod --set-string image.tag=sha-0000000
           render --set global.environment=staging
           render
+
+      # El realm de produccion tampoco sigue master: sin revision o con una rama que se mueve el chart no
+      # renderiza; con una etiqueta, si, y los demas entornos siguen como estaban.
+      - name: Production refuses a moving revision for the realm
+        working-directory: deploy/gitops
+        run: |
+          render() { helm template x charts/mto-realm -f values/base/realm.yaml "$@" >/dev/null 2>&1; }
+          for revision in "" master main HEAD; do
+            if render -f values/prod/common.yaml --set-string "git.revision=$revision"; then
+              echo "El chart acepto '$revision' como revision del realm en produccion"; exit 1
+            fi
+          done
+          if render -f values/prod/common.yaml -f values/prod/realm.yaml; then
+            echo "values/prod/realm.yaml renderiza sin revision"; exit 1
+          fi
+          render -f values/prod/common.yaml --set-string git.revision=v1.0.0
+          render -f values/staging/common.yaml
 
       - name: Set up Python
         uses: actions/setup-python@v6

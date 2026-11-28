@@ -16,6 +16,10 @@ env:
   APP_CORS_ALLOWED_ORIGINS: "{{ .Values.global.frontendUrl }},{{ .Values.global.backofficeUrl }}"
   # Detras del router de OpenShift, que reescribe las X-Forwarded-*.
   SERVER_FORWARD_HEADERS_STRATEGY: framework
+  # A quien se le cree el X-Forwarded-For para saber la IP del cliente, la que los servicios apuntan en su
+  # auditoria: global.gatewayTrustedProxies, de values/<entorno>/common.yaml. Vacio, la variable no se pone y
+  # el cliente es quien abrio la conexion con el gateway (el router, o el pod del frontal o del backoffice).
+  GATEWAY_TRUSTED_PROXIES: "{{ .Values.global.gatewayTrustedProxies }}"
 
 # La API publica, para quien llama sin pasar por los frontales (el SPA y el backoffice llegan por el Service).
 route:

@@ -167,12 +167,34 @@ Lo que cada servicio necesita para correr con mas de una, y donde esta:
   `terminationGracePeriodSeconds: 75` y un timeout de la Route de una noche. Cada pod es una replica del bus
   (su id, el nombre del pod).
 - **`mto-gateway`** confia en las cabeceras del router (`SERVER_FORWARD_HEADERS_STRATEGY=framework`) y llama a
-  cada servicio por su Service. **`mto-frontend`** llega al gateway por el FQDN de su Service (el resolver de
+  cada servicio por su Service. La IP del cliente que apuntan los servicios no sale de ahi, sino de
+  `global.gatewayTrustedProxies` (*La IP del cliente*). **`mto-frontend`** llega al gateway por el FQDN de su Service (el resolver de
   nginx no usa los dominios de busqueda).
 - Ningun pod recibe las variables de enlace de los Services (`enableServiceLinks: false`): `MTO_STOCK_PORT`
   y las demas se leerian como propiedades.
 - Las conexiones a PostgreSQL: seis servicios con su pool de 10 y el HPA al maximo, mas Keycloak con 20 por
   instancia; `max_connections` de `mto-infra` lleva la cuenta.
+
+## La IP del cliente
+
+Los servicios apuntan en su auditoria la IP de quien hace un cambio, y la leen del `X-Forwarded-For` que les
+escribe `mto-gateway`. El gateway solo se cree el que le llega de los proxies de
+`global.gatewayTrustedProxies` (`values/<entorno>/common.yaml`, que llega al gateway como
+`GATEWAY_TRUSTED_PROXIES`: IP o CIDR separados por comas; README de `mto-gateway`, *De donde viene la
+llamada*). **Llega vacio y hay que ponerlo en cada cluster**: sin el, lo que queda en la auditoria es la IP
+del router, o la del pod de `mto-frontend` o de `mto-backoffice` que llamo.
+
+- Que rangos: los de quienes abren la conexion con el gateway. El router: si corre en la red del host
+  (`oc -n openshift-ingress get pods -o wide`: sus IP son las de los nodos), los nodos donde corre; si no, la
+  red de pods. Y la red de pods (`oc get network.config cluster -o jsonpath='{.spec.clusterNetwork}'`), porque
+  el nginx de `mto-frontend` (que deja pasar el `X-Forwarded-For` del router) y `mto-backoffice` llaman por
+  el Service.
+- Solo rangos de proxies. Quien esta en uno escribe la IP que se apunta, y con la red de pods entera eso es
+  cualquier pod del cluster que alcance el Service del gateway: lo que la acota es una NetworkPolicy, que este
+  directorio todavia no trae.
+- Por eso el chart no obliga a ponerlo ni en produccion, al reves que con las etiquetas de las imagenes:
+  vacio es el valor seguro (la IP apuntada nunca la elige el cliente), el correcto solo se sabe con el
+  cluster delante, y un rango de mas es peor que ninguno. Un rango mal escrito impide arrancar al gateway.
 
 ## Promover a produccion
 

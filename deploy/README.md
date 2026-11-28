@@ -114,7 +114,8 @@ entorno (`ansible/vault.example.yml` dice que lleva; el real se cifra con `ansib
 | `mto-keycloak-admin` | `username`, `password` | Keycloak (administrador de arranque) y los Jobs del realm |
 | `mto-keycloak-client-secrets` | `KC_CLIENT_SECRET_<CLIENTID>` (los nueve clientes confidenciales) y `KC_SMTP_PASSWORD` | el Job del realm (los pone en Keycloak) y cada servicio el suyo |
 | `mto-smtp` | `username`, `password` | `mto-notification` |
-| `ghcr-pull`, `mto-git` | | la cuenta `default` del proyecto y el Job del realm, si los repositorios o las imagenes son privados |
+| `ghcr-pull` | `.dockerconfigjson` | la cuenta `default` del proyecto, si las imagenes son privadas (`vault_ghcr_token`; vacio, no se crea) |
+| `mto-git` | `token` | el Job del realm, si los repositorios son privados (`vault_git_token`; vacio, no se crea, o se quita). El chart lo nombra siempre (`git.tokenSecret`) como opcional: si existe clona con el, si no, sin credenciales |
 
 Una contrasena de PostgreSQL cambiada la vuelve a poner CloudNativePG (etiqueta `cnpg.io/reload`); el
 servicio la lee al reiniciarse. Un secreto de cliente cambiado lo pone el Job del realm en la siguiente

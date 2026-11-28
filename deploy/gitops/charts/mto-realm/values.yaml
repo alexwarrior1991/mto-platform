@@ -21,8 +21,10 @@ git:
     - mto-users
     - mto-field
     - mto-backoffice
-  # Secret opcional con la clave "token" para repositorios privados (lo crea Ansible).
-  tokenSecret: ""
+  # Secret con la clave "token" para repositorios privados. Es opcional: el role secrets de deploy/ansible lo
+  # crea solo si el vault trae vault_git_token (y lo quita si deja de traerlo), y el Job lo lee si existe; sin
+  # el, clona sin credenciales. Vacio, el Job ni lo mira.
+  tokenSecret: mto-git
 
 # Keycloak al que se aplica: su Service, sin pasar por el router. El 'iss' no cambia (hostname fijo).
 keycloak:

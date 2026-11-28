@@ -47,5 +47,6 @@ vault_smtp_password: ""
 vault_ghcr_username: ""
 vault_ghcr_token: ""
 
-# Los repositorios hermanos que clona el Job del realm, si son privados (vacio: sin token).
+# Los repositorios hermanos que clona el Job del realm, si son privados: un token con lectura de los diez
+# (Secret mto-git, que el Job lee si existe). Vacio: sin Secret, y el Job clona sin credenciales.
 vault_git_token: ""

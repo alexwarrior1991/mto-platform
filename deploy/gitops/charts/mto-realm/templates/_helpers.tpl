@@ -43,6 +43,8 @@ En los demas entornos, la que se le de.
         secretKeyRef:
           name: {{ . }}
           key: token
+          # Sin el Secret (repositorios publicos) la variable no existe y se clona sin credenciales.
+          optional: true
     {{- end }}
   command:
     - /bin/bash

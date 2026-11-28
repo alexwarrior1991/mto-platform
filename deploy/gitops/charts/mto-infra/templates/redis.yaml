@@ -24,6 +24,9 @@ spec:
       enableServiceLinks: false
       securityContext:
         runAsNonRoot: true
+        {{- with .Values.redis.runAsUser }}
+        runAsUser: {{ . }}
+        {{- end }}
         seccompProfile:
           type: RuntimeDefault
       containers:

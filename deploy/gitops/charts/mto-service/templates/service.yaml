@@ -4,7 +4,14 @@ metadata:
   name: {{ include "mto-service.name" . }}
   labels:
     {{- include "mto-service.labels" . | nindent 4 }}
-  {{- with .Values.service.annotations }}
+  {{- /* Una anotacion puesta a null en un fichero de values posterior se quita (la del serving cert). */}}
+  {{- $annotations := dict }}
+  {{- range $key, $value := .Values.service.annotations }}
+  {{- if not (kindIs "invalid" $value) }}
+  {{- $_ := set $annotations $key $value }}
+  {{- end }}
+  {{- end }}
+  {{- with $annotations }}
   annotations:
     {{- toYaml . | nindent 4 }}
   {{- end }}
@@ -17,6 +24,9 @@ spec:
       port: {{ .Values.port }}
       targetPort: http
       protocol: TCP
+      {{- with .Values.service.nodePort }}
+      nodePort: {{ . }}
+      {{- end }}
     {{- range .Values.extraPorts }}
     - name: {{ .name }}
       port: {{ .port }}
@@ -24,5 +34,8 @@ spec:
       protocol: TCP
       {{- with .appProtocol }}
       appProtocol: {{ . }}
+      {{- end }}
+      {{- with .nodePort }}
+      nodePort: {{ . }}
       {{- end }}
     {{- end }}

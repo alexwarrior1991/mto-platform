@@ -25,6 +25,7 @@ extraPorts: []
 #  - name: grpc
 #    port: 9090
 #    appProtocol: kubernetes.io/h2c   # opcional: lo que el puerto habla, para quien lo lea
+#    nodePort: 30094                  # opcional: con service.type NodePort
 
 # Variables de entorno: NOMBRE: valor. Un mapa, para que common.yaml y el fichero del servicio se mezclen.
 # Cada valor pasa por tpl: puede nombrar .Values.global. Una variable que queda vacia no se pone (el
@@ -72,8 +73,12 @@ persistence:
 
 service:
   annotations: {}
-  # ClusterIP; LoadBalancer para exponer el gRPC de mto-field sin router.
+  # ClusterIP; LoadBalancer para exponer el gRPC de mto-field sin router; NodePort donde no hay Routes (el
+  # entorno local sobre kind, deploy/local).
   type: ClusterIP
+  # Con type NodePort, el puerto del nodo del HTTP (el de un puerto de extraPorts, en su nodePort). Vacio, lo
+  # elige Kubernetes.
+  nodePort: ""
 
 route:
   enabled: false

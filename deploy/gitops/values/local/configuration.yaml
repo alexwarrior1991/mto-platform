@@ -1,0 +1,5 @@
+# kind solo da volumenes ReadWriteOnce (local-path). Con una replica basta: lo que no se prueba aqui es que
+# varias replicas compartan /data, que es para lo que el PVC es ReadWriteMany en OpenShift.
+persistence:
+  accessMode: ReadWriteOnce
+  size: 1Gi

@@ -1,0 +1,59 @@
+# El entorno local sobre kind (deploy/local): de usar y tirar, una replica de todo, sin nada que solo exista en
+# OpenShift. Las URLs son las del entorno de compose (README.md), con el mismo 127.0.0.1 auth.mto.local en
+# /etc/hosts: el navegador llega por los puertos que kind publica en localhost (deploy/local/kind.yaml) y los
+# pods, a Keycloak, por el mismo nombre y puerto, que el DNS del cluster lleva a su Service
+# (deploy/local/cluster.sh). En http y en localhost: los frontales son un contexto seguro para el navegador.
+global:
+  environment: local
+  # Sin Routes no hay dominio de aplicaciones: nada lo lee con route.enabled false.
+  appsDomain: mto.local
+  keycloakUrl: http://auth.mto.local:8082
+  frontendUrl: http://localhost:4200
+  backofficeUrl: http://localhost:8085
+  # No hay proxy delante del gateway: el cliente es quien abre la conexion.
+  gatewayTrustedProxies: ""
+  tracing:
+    enabled: false
+    endpoint: ""
+  # Sin servidor de correo: mto-notification arranca igual (su sonda no mira el correo) y un envio falla.
+  mail:
+    host: smtp.mto.local
+    port: "1025"
+    from: notificaciones@mto.local
+    auth: "false"
+    starttls: "false"
+    user: ""
+
+# Lo que sigue solo lo leen los servicios (mto-service). La ultima imagen de master de cada uno, y la que ya
+# este en el nodo no se vuelve a pedir: asi vale una cargada a mano (kind load docker-image), y un cluster que
+# se tira y se levanta trae la ultima.
+image:
+  tag: latest
+  pullPolicy: IfNotPresent
+
+# Una replica fija, sin HPA (kind no trae metrics-server) ni PDB.
+replicas: 1
+hpa:
+  enabled: false
+pdb:
+  enabled: false
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 256Mi
+  limits:
+    memory: 768Mi
+
+# En un portatil el contexto de Spring tarda mas en arrancar, y mas con los diez a la vez: hasta 5 minutos.
+probes:
+  startup:
+    failureThreshold: 60
+    periodSeconds: 5
+
+# Nada de OpenShift: sin Route (cada cosa que se abre desde fuera lleva su NodePort en su fichero) y sin
+# ServiceMonitor (no hay Prometheus Operator).
+route:
+  enabled: false
+serviceMonitor:
+  enabled: false

@@ -1,0 +1,4 @@
+# http://localhost:8085. Una replica: la afinidad por cookie de la Route no hace falta ni se prueba.
+service:
+  type: NodePort
+  nodePort: 30085

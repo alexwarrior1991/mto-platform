@@ -1,0 +1,4 @@
+# La API, en http://localhost:8090.
+service:
+  type: NodePort
+  nodePort: 30090

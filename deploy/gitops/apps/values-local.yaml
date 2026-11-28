@@ -1,0 +1,5 @@
+# El entorno local sobre kind (deploy/local). Lo instala deploy/local/deploy.sh renderizando estas mismas
+# Applications en el orden de sus ondas; con un Argo CD de upstream, su instancia vive en el namespace argocd.
+environment: local
+namespace: mto-local
+argocdNamespace: argocd

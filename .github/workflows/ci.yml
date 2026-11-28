@@ -164,8 +164,10 @@ jobs:
           bash -n keycloak/apply-partials.sh
           bash -n scripts/e2e.sh
           bash -n deploy/gitops/scripts/render.sh
+          for script in deploy/local/*.sh; do bash -n "$script"; done
           sudo apt-get install -y --no-install-recommends shellcheck >/dev/null 2>&1 || true
           command -v shellcheck >/dev/null && shellcheck keycloak/apply-partials.sh scripts/e2e.sh deploy/gitops/scripts/render.sh || true
+          command -v shellcheck >/dev/null && shellcheck -x deploy/local/*.sh || true
 
       # Lo de arriba lee los ficheros; lo que Keycloak hace con ellos solo se ve aplicandolos. Una
       # importacion parcial con OVERWRITE sustituye el cliente entero, y los ficheros de desarrollo
@@ -244,7 +246,8 @@ jobs:
           docker logs --tail 200 keycloak-deploy || true
 
   # deploy/: los charts de Argo CD y el playbook de Ansible. Sin cluster: helm lint y helm template de cada
-  # Application de los dos entornos tal como las renderizaria Argo CD (deploy/gitops/scripts/render.sh),
+  # Application de los tres entornos (los dos de OpenShift y el local sobre kind, deploy/local) tal como las
+  # renderizaria Argo CD (deploy/gitops/scripts/render.sh),
   # kubeconform sobre el resultado (los CRD de los operadores, del catalogo de datree; la Route, de
   # deploy/gitops/schemas), y ansible-lint y --syntax-check del playbook.
   deploy:
@@ -271,13 +274,20 @@ jobs:
         run: |
           helm lint apps -f apps/values-staging.yaml
           helm lint apps -f apps/values-prod.yaml
+          helm lint apps -f apps/values-local.yaml
+          helm lint charts/mto-infra -f values/local/common.yaml -f values/local/infra.yaml
+          helm lint charts/mto-realm -f values/base/realm.yaml -f values/local/common.yaml
+          helm lint charts/mto-service -f values/base/spring.yaml -f values/base/rabbitmq.yaml \
+            -f values/base/field.yaml -f values/local/common.yaml -f values/local/field.yaml
           helm lint charts/mto-infra -f values/staging/common.yaml -f values/staging/infra.yaml
           helm lint charts/mto-realm -f values/base/realm.yaml -f values/staging/common.yaml
           helm lint charts/mto-service -f values/base/spring.yaml -f values/base/rabbitmq.yaml \
             -f values/base/field.yaml -f values/staging/common.yaml
 
-      - name: Render both environments as Argo CD would
+      - name: Render the environments as Argo CD would
         run: |
+          # El local (deploy/local) se despliega con este mismo render: que no se pudra sin que nadie lo vea.
+          deploy/gitops/scripts/render.sh local "$RUNNER_TEMP/render/local"
           deploy/gitops/scripts/render.sh staging "$RUNNER_TEMP/render/staging"
           # Produccion no renderiza sin la etiqueta de cada imagen, sin la revision de su realm ni sin la version
           # de Redis y de Python (los pasos de abajo): aqui se les da una de ejemplo, para comprobar los charts y
@@ -291,6 +301,15 @@ jobs:
             -schema-location 'deploy/gitops/schemas/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
             -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
             "$RUNNER_TEMP"/render/*/*.yaml
+
+      # El entorno local es Kubernetes a secas (kind): nada de lo que solo existe en OpenShift, ni lo que
+      # atienden operadores que alli no se instalan.
+      - name: The local environment renders nothing that only OpenShift has
+        run: |
+          if grep -n -E '^kind: (Route|ServiceMonitor|Certificate|HorizontalPodAutoscaler)$|openshift\.io/' \
+               "$RUNNER_TEMP"/render/local/mto-*.yaml; then
+            echo "El entorno local renderiza algo que kind no tiene"; exit 1
+          fi
 
       # La regla del backoffice: su cookie de afinidad no existe con TLS passthrough, y el chart lo rechaza.
       - name: A cookie route cannot be passthrough

@@ -58,6 +58,11 @@ ansible-vault encrypt inventories/staging/group_vars/all/vault.yml
 ansible-playbook -i inventories/staging site.yml --ask-vault-pass
 ```
 
+Lo primero que hace el playbook, antes de entrar en el cluster, es negarse a seguir con los valores de ejemplo:
+una API o unos values de `example.com`, o un inventario con algo obligatorio vacio (la revision de produccion
+llega vacia, *Promover a produccion*). Los values que mira son los de este checkout: Argo CD leera los de la
+revision que siga el entorno, asi que hay que subirlos.
+
 A partir de ahi Argo CD sincroniza solo. Las etiquetas del playbook (`operators`, `projects`, `secrets`,
 `argocd`) ejecutan una parte: cambiar un secreto es `--tags secrets`.
 

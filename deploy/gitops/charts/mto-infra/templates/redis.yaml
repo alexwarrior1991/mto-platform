@@ -28,7 +28,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: redis
-          image: {{ .Values.redis.image }}
+          image: {{ include "mto-infra.image" (dict "image" .Values.redis.image "value" "redis.image" "context" .) }}
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:

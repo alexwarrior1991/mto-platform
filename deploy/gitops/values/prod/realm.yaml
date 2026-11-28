@@ -4,3 +4,9 @@
 # promueve, no cuando alguien sube una parcial a master.
 git:
   revision: ""
+
+# La imagen de Python de los Jobs del realm en produccion: una version concreta de
+# registry.access.redhat.com/ubi9/python-312, por su digest (o por una etiqueta que no se mueva). Vacia, o
+# latest, el chart no renderiza (deploy/README.md, Promover a produccion).
+images:
+  python: ""

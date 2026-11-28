@@ -279,8 +279,9 @@ jobs:
       - name: Render both environments as Argo CD would
         run: |
           deploy/gitops/scripts/render.sh staging "$RUNNER_TEMP/render/staging"
-          # Produccion no renderiza sin la etiqueta de cada imagen ni sin la revision de su realm (los pasos de
-          # abajo): aqui se les da una de ejemplo, para comprobar los charts y el resto de sus values.
+          # Produccion no renderiza sin la etiqueta de cada imagen, sin la revision de su realm ni sin la version
+          # de Redis y de Python (los pasos de abajo): aqui se les da una de ejemplo, para comprobar los charts y
+          # el resto de sus values.
           RENDER_IMAGE_TAG=sha-0000000 deploy/gitops/scripts/render.sh prod "$RUNNER_TEMP/render/prod"
 
       - name: Validate the manifests
@@ -332,6 +333,32 @@ jobs:
           fi
           render -f values/prod/common.yaml --set-string git.revision=v1.0.0
           render -f values/staging/common.yaml
+
+      # Ni las imagenes de la infraestructura que eligen los charts: en produccion, con latest o sin version
+      # no renderizan; con un digest o una etiqueta concreta, si, y staging sigue como estaba.
+      - name: Production refuses floating infrastructure images
+        working-directory: deploy/gitops
+        run: |
+          digest=sha256:0000000000000000000000000000000000000000000000000000000000000000
+          infra() { helm template x charts/mto-infra "$@" >/dev/null 2>&1; }
+          realm() { helm template x charts/mto-realm -f values/base/realm.yaml --set-string git.revision=v1.0.0 "$@" >/dev/null 2>&1; }
+          for image in "" registry.redhat.io/rhel9/redis-7 registry.redhat.io/rhel9/redis-7:latest; do
+            if infra -f values/prod/common.yaml --set-string "redis.image=$image"; then
+              echo "El chart acepto '$image' como imagen de Redis en produccion"; exit 1
+            fi
+            if realm -f values/prod/common.yaml --set-string "images.python=$image"; then
+              echo "El chart acepto '$image' como imagen de Python en produccion"; exit 1
+            fi
+          done
+          if infra -f values/prod/common.yaml --set-string postgres.imageName=ghcr.io/cloudnative-pg/postgresql:latest \
+               --set-string "redis.image=x@$digest"; then
+            echo "El chart acepto latest como imagen de PostgreSQL en produccion"; exit 1
+          fi
+          infra -f values/prod/common.yaml --set-string "redis.image=registry.redhat.io/rhel9/redis-7@$digest"
+          infra -f values/prod/common.yaml --set-string redis.image=registry.example.com:5000/redis:7.4
+          realm -f values/prod/common.yaml --set-string "images.python=registry.access.redhat.com/ubi9/python-312@$digest"
+          infra -f values/staging/common.yaml
+          realm -f values/staging/common.yaml
 
       - name: Set up Python
         uses: actions/setup-python@v6

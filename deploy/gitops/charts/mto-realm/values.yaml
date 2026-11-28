@@ -40,8 +40,10 @@ clientSecrets: mto-keycloak-client-secrets
 overrides: {}
 
 images:
+  # Staging sigue la ultima. En produccion el chart rechaza latest: values/prod/realm.yaml lleva la suya.
   python: registry.access.redhat.com/ubi9/python-312:latest
-  keycloakConfigCli: docker.io/adorsys/keycloak-config-cli:6.4.0-26
+  # La version (la 6.4.0 para Keycloak 26) y su digest.
+  keycloakConfigCli: docker.io/adorsys/keycloak-config-cli:6.4.0-26@sha256:44fcacaba522c159f4bb23a6bef0dd9e82291c5c84be3ed0ada77f6ff4663fd4
 
 resources:
   requests:

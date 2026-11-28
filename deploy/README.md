@@ -222,14 +222,22 @@ sincronizar, con el motivo, en vez de desplegar lo ultimo que se publico. Cada s
   misma en todos, sobre los commits que staging tiene aplicados. Tiene que ser una etiqueta: el Job clona con
   `git clone --branch`, que no acepta un commit. **Llega vacia**; vacia, o con `master`, `main` o `HEAD`, el
   chart no renderiza y la Application `realm` queda sin sincronizar, con el motivo.
+- **Las imagenes de la infraestructura.** Las que eligen los charts llevan version: PostgreSQL
+  (`postgres.imageName`, la menor y su digest) y keycloak-config-cli (su version y su digest), iguales en los
+  dos entornos. Las dos de Red Hat siguen `latest` en staging, y en produccion el chart las rechaza asi:
+  `redis.image` (`values/prod/infra.yaml`) e `images.python` (`values/prod/realm.yaml`) **llegan vacias** y se
+  rellenan con el digest de la que staging tiene desplegada (el `imageID` del pod, como arriba, o
+  `skopeo inspect --format '{{.Digest}}' docker://registry.redhat.io/rhel9/redis-7:latest`):
+  `registry.redhat.io/rhel9/redis-7@sha256:...`. Las de RabbitMQ y Keycloak las elige cada operador, con su
+  version.
 - **Como llega.** Un commit en este repositorio con esas etiquetas y esa revision, y la revision que sigue
   produccion (`argocd_target_revision` de `inventories/prod`), que es la de la raiz y la de sus hijas: una
   etiqueta o un commit de este repositorio que contenga ese commit. **Llega vacia**, y el role `argocd` se
   niega a crear la Application raiz de produccion sin ella o con una rama (`master`, `main`, `HEAD`): con
   una rama, cada push llegaria a produccion sin que nadie lo promoviera.
 - **Comprobarlo.** `deploy/gitops/scripts/render.sh prod /tmp/render/prod` renderiza como Argo CD: falla,
-  diciendo que servicio (o el realm), mientras falte una. El CI renderiza produccion con una etiqueta y una
-  revision de ejemplo (`RENDER_IMAGE_TAG=sha-0000000`) para comprobar los charts y el resto de los values,
+  diciendo que servicio (o el realm, o la infraestructura), mientras falte una. El CI renderiza produccion con
+  una etiqueta, una revision y unas imagenes de ejemplo (`RENDER_IMAGE_TAG=sha-0000000`) para comprobar los charts y el resto de los values,
   asi que **no** avisa de una sin poner: eso lo dice el render sin la variable, y Argo CD.
 
 ## Metricas
@@ -261,6 +269,7 @@ kubeconform -strict -summary \
 ```
 
 Es lo que hace el job `deploy` del CI, con los dos entornos (produccion, con `RENDER_IMAGE_TAG`: sin las
-etiquetas de sus imagenes y la revision de su realm no renderiza, *Promover a produccion*). El job `realm` prueba el camino del realm contra
+etiquetas de sus imagenes, la revision de su realm y la version de Redis y de Python no renderiza, *Promover a
+produccion*). El job `realm` prueba el camino del realm contra
 un Keycloak limpio: `build_realm_import.py`, keycloak-config-cli dos veces y `check_applied_realm.py
 --no-dev-users --overrides`.

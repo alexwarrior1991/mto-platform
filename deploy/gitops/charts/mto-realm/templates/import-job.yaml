@@ -24,7 +24,7 @@ spec:
       initContainers:
         {{- include "mto-realm.clone" . | nindent 8 }}
         - name: build
-          image: {{ .Values.images.python }}
+          image: {{ include "mto-realm.image" (dict "image" .Values.images.python "value" "images.python" "context" .) }}
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -53,7 +53,7 @@ spec:
               readOnly: true
       containers:
         - name: keycloak-config-cli
-          image: {{ .Values.images.keycloakConfigCli }}
+          image: {{ include "mto-realm.image" (dict "image" .Values.images.keycloakConfigCli "value" "images.keycloakConfigCli" "context" .) }}
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:

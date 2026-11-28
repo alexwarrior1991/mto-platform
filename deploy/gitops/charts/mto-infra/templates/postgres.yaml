@@ -10,7 +10,7 @@ metadata:
     argocd.argoproj.io/sync-options: Delete=false
 spec:
   instances: {{ .Values.postgres.instances }}
-  imageName: {{ .Values.postgres.imageName }}
+  imageName: {{ include "mto-infra.image" (dict "image" .Values.postgres.imageName "value" "postgres.imageName" "context" .) }}
   storage:
     size: {{ .Values.postgres.storage.size }}
     {{- with .Values.postgres.storage.storageClass }}

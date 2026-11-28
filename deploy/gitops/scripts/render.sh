@@ -6,10 +6,11 @@
 #
 #   deploy/gitops/scripts/render.sh staging /tmp/render-staging
 #
-# Produccion no renderiza sin la etiqueta de cada imagen (values/prod/<servicio>.yaml) ni sin la revision del
-# realm (values/prod/realm.yaml), como en Argo CD. Para comprobar los charts y el resto de los values de prod
-# antes de que esten puestas, RENDER_IMAGE_TAG da una etiqueta de ejemplo a todos los servicios y una revision
-# de ejemplo al realm (solo aqui: Argo CD no las ve):
+# Produccion no renderiza sin la etiqueta de cada imagen (values/prod/<servicio>.yaml), sin la revision del
+# realm ni sin la version de las dos imagenes de Red Hat (values/prod/realm.yaml e infra.yaml), como en Argo
+# CD. Para comprobar los charts y el resto de los values de prod antes de que esten puestas, RENDER_IMAGE_TAG
+# da una etiqueta de ejemplo a todos los servicios, y al realm y a la infraestructura una revision y unas
+# imagenes de ejemplo (solo aqui: Argo CD no las ve):
 #
 #   RENDER_IMAGE_TAG=sha-0000000 deploy/gitops/scripts/render.sh prod /tmp/render-prod
 set -euo pipefail
@@ -18,6 +19,10 @@ entorno=${1:?uso: render.sh <staging|prod> <directorio de salida>}
 salida=${2:?uso: render.sh <staging|prod> <directorio de salida>}
 gitops=$(cd "$(dirname "$0")/.." && pwd)
 helm=${HELM:-helm}
+# Las imagenes de ejemplo que acompanan a RENDER_IMAGE_TAG: un digest que no existe, solo para renderizar.
+digest_ejemplo=sha256:0000000000000000000000000000000000000000000000000000000000000000
+ejemplo_redis=registry.redhat.io/rhel9/redis-7@$digest_ejemplo
+ejemplo_python=registry.access.redhat.com/ubi9/python-312@$digest_ejemplo
 
 mkdir -p "$salida"
 "$helm" template "mto-$entorno" "$gitops/apps" -f "$gitops/apps/values-$entorno.yaml" > "$salida/00-apps.yaml"
@@ -43,7 +48,9 @@ awk '
   if [ -n "${RENDER_IMAGE_TAG:-}" ]; then
     case "$path" in
       deploy/gitops/charts/mto-service) argumentos+=(--set-string "image.tag=$RENDER_IMAGE_TAG") ;;
-      deploy/gitops/charts/mto-realm) argumentos+=(--set-string "git.revision=v0.0.0") ;;
+      deploy/gitops/charts/mto-realm)
+        argumentos+=(--set-string "git.revision=v0.0.0" --set-string "images.python=$ejemplo_python") ;;
+      deploy/gitops/charts/mto-infra) argumentos+=(--set-string "redis.image=$ejemplo_redis") ;;
     esac
   fi
   "$helm" template "$release" "$chart" --namespace "$namespace" "${argumentos[@]}" > "$salida/$release.yaml"

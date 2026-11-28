@@ -20,10 +20,27 @@ En los demas entornos, la que se le de.
 {{- required "git.revision es obligatoria" $revision -}}
 {{- end -}}
 
+{{/*
+Una imagen que elige este chart (las de los operadores no pasan por aqui). En produccion (global.environment:
+prod) lleva una version concreta: vacia, sin etiqueta ni digest, o con :latest, el chart no renderiza, y la
+Application queda sin sincronizar en vez de desplegar lo que haya ese dia bajo una etiqueta que se mueve. En
+los demas entornos, la que se le de. Recibe (dict "image" ... "value" "redis.image" "context" $).
+*/}}
+{{- define "mto-realm.image" -}}
+{{- $image := toString (default "" .image) -}}
+{{- $environment := toString (default "" (default dict .context.Values.global).environment) -}}
+{{- $last := last (splitList "/" $image) -}}
+{{- $fixed := and (ne $image "") (not (hasSuffix ":latest" $image)) (or (contains "@sha256:" $image) (contains ":" $last)) -}}
+{{- if and (eq $environment "prod") (not $fixed) -}}
+{{- fail (printf "mto-realm: en produccion %s lleva una etiqueta concreta o un digest, no latest (ahora: %q). Pongase en deploy/gitops/values/prod/realm.yaml (deploy/README.md, Promover a produccion)" .value $image) -}}
+{{- end -}}
+{{- required (printf "%s es obligatorio" .value) $image -}}
+{{- end -}}
+
 {{/* El pod que clona los repositorios en /work/repos: comun al Job que aplica y al que comprueba. */}}
 {{- define "mto-realm.clone" -}}
 - name: clone
-  image: {{ .Values.images.python }}
+  image: {{ include "mto-realm.image" (dict "image" .Values.images.python "value" "images.python" "context" .) }}
   securityContext:
     allowPrivilegeEscalation: false
     capabilities:

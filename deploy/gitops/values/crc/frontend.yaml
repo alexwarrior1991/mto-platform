@@ -1,0 +1,13 @@
+# nginx: ni llama a Keycloak ni tiene JVM. Sin el almacen de confianza de los servicios.
+trustedCa:
+  configMap: ""
+resources:
+  requests:
+    cpu: 10m
+    memory: 32Mi
+  limits:
+    memory: 128Mi
+probes:
+  startup:
+    failureThreshold: 10
+    periodSeconds: 3

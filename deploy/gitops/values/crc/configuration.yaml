@@ -1,0 +1,4 @@
+# El StorageClass de crc (crc-csi-hostpath-provisioner, el de por defecto) admite ReadWriteMany: el PVC queda
+# como en staging. Con un nodo y una replica no prueba que varias replicas compartan /data.
+persistence:
+  size: 1Gi

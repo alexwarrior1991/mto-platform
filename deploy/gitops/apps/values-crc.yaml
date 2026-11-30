@@ -1,0 +1,4 @@
+# OpenShift Local (crc): un OpenShift de un nodo en tu maquina, con el mismo camino que staging (Ansible y
+# Argo CD). Guia: deploy/crc/README.md. Con este fichero solo, todas las Applications (una maquina de 32 GB).
+environment: crc
+namespace: mto-crc

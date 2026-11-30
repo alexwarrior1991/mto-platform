@@ -1,0 +1,11 @@
+# OpenShift Local en una maquina de 16 GB: detras de values-crc.yaml (argocd_value_files del inventario crc),
+# deja sin desplegar lo que no cabe. Queda lo que ensena el camino entero: la infraestructura, el realm, un
+# servicio sin base (mto-users), uno con base, cache y broker (mto-configuration), el gateway y la SPA. Las
+# cuentas, en deploy/crc/README.md. Lo que falta responde 503 en el gateway, y sus pantallas, su aviso.
+disabledApplications:
+  - notification
+  - stock
+  - maintenance
+  - resources
+  - field
+  - backoffice

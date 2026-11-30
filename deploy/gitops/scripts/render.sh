@@ -4,7 +4,7 @@
 # existen (ignoreMissingValueFiles). Deja un fichero por Application en el directorio de salida, para
 # kubeconform. Lo usan el job deploy del CI y deploy/local/deploy.sh; en local hace falta helm.
 #
-#   deploy/gitops/scripts/render.sh staging /tmp/render-staging     (o local, o prod)
+#   deploy/gitops/scripts/render.sh staging /tmp/render-staging     (o local, crc o prod)
 #
 # Produccion no renderiza sin la etiqueta de cada imagen (values/prod/<servicio>.yaml), sin la revision del
 # realm ni sin la version de las dos imagenes de Red Hat (values/prod/realm.yaml e infra.yaml), como en Argo
@@ -14,13 +14,18 @@
 #
 #   RENDER_IMAGE_TAG=sha-0000000 deploy/gitops/scripts/render.sh prod /tmp/render-prod
 #
+# RENDER_APPS_VALUES son ficheros de values de mas para la App of Apps (los de apps/, separados por comas), los
+# mismos que argocd_value_files del inventario le da a la Application raiz detras del de su entorno:
+#
+#   RENDER_APPS_VALUES=values-crc-mini.yaml deploy/gitops/scripts/render.sh crc /tmp/render-crc-mini
+#
 # RENDER_EXTRA_VALUES es un directorio con values de mas, uno por Application (<release>.yaml: mto-users.yaml,
 # mto-realm.yaml...), que se leen los ultimos. Lo usa deploy/local/deploy.sh con deploy/local/overrides, para
 # probar en local otra etiqueta u otra revision sin tocar los values (tampoco lo ve Argo CD).
 set -euo pipefail
 
-entorno=${1:?uso: render.sh <local|staging|prod> <directorio de salida>}
-salida=${2:?uso: render.sh <local|staging|prod> <directorio de salida>}
+entorno=${1:?uso: render.sh <local|crc|staging|prod> <directorio de salida>}
+salida=${2:?uso: render.sh <local|crc|staging|prod> <directorio de salida>}
 gitops=$(cd "$(dirname "$0")/.." && pwd)
 helm=${HELM:-helm}
 # Las imagenes de ejemplo que acompanan a RENDER_IMAGE_TAG: un digest que no existe, solo para renderizar.
@@ -29,7 +34,12 @@ ejemplo_redis=registry.redhat.io/rhel9/redis-7@$digest_ejemplo
 ejemplo_python=registry.access.redhat.com/ubi9/python-312@$digest_ejemplo
 
 mkdir -p "$salida"
-"$helm" template "mto-$entorno" "$gitops/apps" -f "$gitops/apps/values-$entorno.yaml" > "$salida/00-apps.yaml"
+apps=(-f "$gitops/apps/values-$entorno.yaml")
+IFS=',' read -ra de_mas <<< "${RENDER_APPS_VALUES:-}"
+for fichero in "${de_mas[@]}"; do
+  apps+=(-f "$gitops/apps/$fichero")
+done
+"$helm" template "mto-$entorno" "$gitops/apps" "${apps[@]}" > "$salida/00-apps.yaml"
 
 # Cada Application en una linea: release|chart|namespace|values1,values2,...
 awk '

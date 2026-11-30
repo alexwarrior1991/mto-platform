@@ -12,6 +12,11 @@ targetRevision: master
 project: default
 argocdNamespace: openshift-gitops
 
+# Applications que este entorno no despliega, por su nombre (stock, maintenance...). Para una maquina en la
+# que no cabe todo (values-crc-mini.yaml): las demas llegan igual, en sus ondas, y el gateway responde 503 por
+# las que faltan. Vacio: todas.
+disabledApplications: []
+
 # Cada Application: su chart (deploy/gitops/charts/<chart>), su onda y sus ficheros de values. Por cada
 # fichero f se leen, en este orden, values/base/f, values/<entorno>/common.yaml y values/<entorno>/f; uno
 # que no exista se salta (ignoreMissingValueFiles).

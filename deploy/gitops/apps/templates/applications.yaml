@@ -1,6 +1,14 @@
 {{- $environment := required "environment es obligatorio (staging o prod)" .Values.environment -}}
 {{- $namespace := required "namespace es obligatorio" .Values.namespace -}}
+{{- $names := list -}}
+{{- range .Values.applications }}{{- $names = append $names .name }}{{- end -}}
+{{- range .Values.disabledApplications }}
+{{- if not (has . $names) }}
+{{- fail (printf "disabledApplications nombra %q, que no es ninguna Application (%s)" . (join ", " $names)) }}
+{{- end }}
+{{- end }}
 {{- range .Values.applications }}
+{{- if not (has .name $.Values.disabledApplications) }}
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: Application
@@ -55,4 +63,5 @@ spec:
       jsonPointers:
         - /spec/replicas
   {{- end }}
+{{- end }}
 {{- end }}

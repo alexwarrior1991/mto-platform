@@ -34,6 +34,17 @@ env: {}
 # Variables que salen de un Secret: NOMBRE: {secret: nombre, key: clave}.
 secretEnv: {}
 
+# Autoridades de certificacion en las que el servicio (una JVM) tiene que confiar ademas de las publicas: un
+# ConfigMap del proyecto con sus certificados en PEM. Hace falta cuando el router sirve las Routes con un
+# certificado que no firma una CA publica (el de fabrica de OpenShift lo firma una CA del propio cluster): los
+# servicios validan los tokens contra la URL publica de Keycloak, y sin su CA no arrancan o rechazan todo token
+# (PKIX path building failed). Un contenedor de inicio, con la misma imagen, copia el almacen de confianza de
+# la JVM, le anade esas CA y la JVM arranca con el (JAVA_TOOL_OPTIONS). Vacio: nada de esto, la JVM confia en
+# lo de siempre. El ConfigMap con la CA del router lo crea deploy/ansible (projects_ingress_ca_configmap).
+trustedCa:
+  configMap: ""
+  key: ca-bundle.crt
+
 probes:
   # Las de Spring Boot (management.endpoint.health.probes.enabled); el frontal las cambia por /healthz.
   liveness:

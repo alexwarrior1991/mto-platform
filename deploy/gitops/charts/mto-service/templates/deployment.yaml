@@ -39,6 +39,44 @@ spec:
                 labelSelector:
                   matchLabels:
                     {{- include "mto-service.selector" . | nindent 20 }}
+      {{- if .Values.trustedCa.configMap }}
+      # El almacen de confianza de la JVM mas las CA del ConfigMap (la del router): una copia de cacerts en un
+      # emptyDir, con cada certificado del PEM importado con keytool. La imagen es la del servicio, que ya trae
+      # la JVM.
+      initContainers:
+        - name: truststore
+          image: {{ include "mto-service.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          command:
+            - sh
+            - -ec
+            - |
+              cd /etc/mto/truststore
+              cp "$JAVA_HOME/lib/security/cacerts" cacerts
+              chmod u+w cacerts
+              awk '/-----BEGIN CERTIFICATE-----/ { n++ } n { print > ("ca-" n ".pem") }' /etc/mto/trusted-ca/ca.pem
+              for ca in ca-*.pem; do
+                keytool -importcert -noprompt -trustcacerts -keystore cacerts -storepass changeit \
+                  -alias "mto-${ca%.pem}" -file "$ca"
+                rm "$ca"
+              done
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            - name: trusted-ca
+              mountPath: /etc/mto/trusted-ca
+              readOnly: true
+            - name: truststore
+              mountPath: /etc/mto/truststore
+      {{- end }}
       containers:
         - name: {{ include "mto-service.name" . }}
           image: {{ include "mto-service.image" . | quote }}
@@ -57,9 +95,14 @@ spec:
               protocol: TCP
             {{- end }}
           env:
+            {{- $javaToolOptions := tpl (toString (default "" .Values.env.JAVA_TOOL_OPTIONS)) $ }}
+            {{- if .Values.trustedCa.configMap }}
+            - name: JAVA_TOOL_OPTIONS
+              value: {{ trim (printf "%s %s" $javaToolOptions (include "mto-service.truststoreOptions" .)) | quote }}
+            {{- end }}
             {{- range $name, $value := .Values.env }}
             {{- $rendered := tpl ($value | toString) $ }}
-            {{- if ne $rendered "" }}
+            {{- if and (ne $rendered "") (not (and $.Values.trustedCa.configMap (eq $name "JAVA_TOOL_OPTIONS"))) }}
             - name: {{ $name }}
               value: {{ $rendered | quote }}
             {{- end }}
@@ -91,8 +134,13 @@ spec:
             failureThreshold: 3
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
-          {{- if or .Values.volumeMounts .Values.persistence.enabled }}
+          {{- if or .Values.volumeMounts .Values.persistence.enabled .Values.trustedCa.configMap }}
           volumeMounts:
+            {{- if .Values.trustedCa.configMap }}
+            - name: truststore
+              mountPath: /etc/mto/truststore
+              readOnly: true
+            {{- end }}
             {{- with .Values.volumeMounts }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
@@ -101,8 +149,18 @@ spec:
               mountPath: {{ .Values.persistence.mountPath }}
             {{- end }}
           {{- end }}
-      {{- if or .Values.volumes .Values.persistence.enabled }}
+      {{- if or .Values.volumes .Values.persistence.enabled .Values.trustedCa.configMap }}
       volumes:
+        {{- if .Values.trustedCa.configMap }}
+        - name: trusted-ca
+          configMap:
+            name: {{ .Values.trustedCa.configMap }}
+            items:
+              - key: {{ .Values.trustedCa.key }}
+                path: ca.pem
+        - name: truststore
+          emptyDir: {}
+        {{- end }}
         {{- with .Values.volumes }}
         {{- toYaml . | nindent 8 }}
         {{- end }}

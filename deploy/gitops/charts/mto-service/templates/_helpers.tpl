@@ -28,3 +28,8 @@ entornos, la que se le de.
 {{- end -}}
 {{- printf "%s:%s" $repository $tag -}}
 {{- end -}}
+
+{{/* Donde queda el almacen de confianza de la JVM cuando hay trustedCa.configMap, y como se le dice. */}}
+{{- define "mto-service.truststoreOptions" -}}
+-Djavax.net.ssl.trustStore=/etc/mto/truststore/cacerts -Djavax.net.ssl.trustStorePassword=changeit
+{{- end -}}

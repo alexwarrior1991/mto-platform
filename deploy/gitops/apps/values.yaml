@@ -1,4 +1,4 @@
-# El entorno: lo ponen values-staging.yaml y values-prod.yaml.
+# El entorno: lo pone el values-<entorno>.yaml de cada uno (staging, prod, crc y local).
 environment: ""
 namespace: ""
 

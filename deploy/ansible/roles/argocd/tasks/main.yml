@@ -76,6 +76,15 @@
   when: vault_git_token | default('') | length > 0
   no_log: true
 
+- name: Quitar a Argo CD el token del repositorio si el vault ya no lo trae
+  kubernetes.core.k8s:
+    state: absent
+    api_version: v1
+    kind: Secret
+    name: mto-platform-repo
+    namespace: "{{ argocd_namespace }}"
+  when: vault_git_token | default('') | length == 0
+
 - name: Crear la Application raiz de {{ mto_environment }}
   kubernetes.core.k8s:
     state: present
@@ -88,6 +97,7 @@
         labels:
           app.kubernetes.io/part-of: mto
           mto.alejandro.com/environment: "{{ mto_environment }}"
+        finalizers: "{{ ['resources-finalizer.argocd.argoproj.io'] if argocd_root_cascade_delete | bool else [] }}"
       spec:
         project: default
         source:

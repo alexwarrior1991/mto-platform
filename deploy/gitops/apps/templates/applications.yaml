@@ -1,4 +1,4 @@
-{{- $environment := required "environment es obligatorio (staging o prod)" .Values.environment -}}
+{{- $environment := required "environment es obligatorio (staging, prod, crc o local)" .Values.environment -}}
 {{- $namespace := required "namespace es obligatorio" .Values.namespace -}}
 {{- $names := list -}}
 {{- range .Values.applications }}{{- $names = append $names .name }}{{- end -}}

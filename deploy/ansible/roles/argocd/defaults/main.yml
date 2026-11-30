@@ -8,3 +8,8 @@ argocd_target_revision: master
 # entorno, y detras los que lo acoten (values-crc-mini.yaml apaga Applications para una maquina pequena).
 argocd_value_files:
   - "values-{{ mto_environment }}.yaml"
+
+# Si la Application raiz lleva el finalizer de Argo CD: al borrarla, Argo CD borra antes sus hijas (que llevan
+# el suyo y borran lo que desplegaron, salvo lo marcado Delete=false). Por defecto no: borrar la raiz de un
+# entorno de verdad deja las hijas y todo lo desplegado como estaba. Lo pone el inventario de crc.
+argocd_root_cascade_delete: false

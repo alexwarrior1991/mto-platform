@@ -19,7 +19,8 @@ esto es OpenShift (Routes, SCC, OLM, RHBK, Argo CD), pesa mucho mas y es lo que 
 - **Una maquina donde corra crc.** Linux (lo soportado: RHEL, CentOS Stream y Fedora recientes; en Ubuntu y
   Debian funciona, sin soporte), Windows 11 **Pro** o superior (no Home: hace falta Hyper-V) o macOS 15. Con
   virtualizacion activada en la BIOS. No vale una maquina virtual dentro de otra.
-- **CPU**: 4 nucleos fisicos como minimo. **Disco**: 35 GB libres como minimo; con MTO, mejor 60.
+- **CPU**: 4 nucleos fisicos es el minimo de crc, y con MTO **probablemente no basta**: cuenta con 6 hilos
+  para el subconjunto y 8 para todo (*CPU*, abajo). **Disco**: 35 GB libres como minimo; con MTO, mejor 60.
 - **Memoria**: crc pide 10,5 GB solo para el cluster vacio. MTO cabe de dos maneras (*Memoria*, abajo): en
   una maquina de **16 GB**, un subconjunto; en una de **32 GB**, entero.
 - **Una cuenta de Red Hat** (gratuita, la de desarrollador vale), para descargar crc y su *pull secret*: la
@@ -61,6 +62,33 @@ stock 390, users 257, gateway 210, frontend 5; Keycloak 764, PostgreSQL 159, Rab
 - En el subconjunto, lo que falta se nota: el gateway responde 503 por esos servicios y sus pantallas de la
   SPA avisan. Lo que hay funciona entero: entrar, Usuarios, Catalogos, Infraestructura y Trabajos.
 
+## CPU
+
+En un nodo lo que limita no es la CPU que se usa sino la que se **pide** (`requests`): el planificador no pone
+un pod si la suma de lo pedido pasa de lo que tiene el nodo, aunque este ocioso. `crc config set cpus` cuenta
+hilos de la maquina (vCPU), y parte de cada uno se la reserva el sistema.
+
+| CPU pedida | mini | entero | |
+|---|---|---|---|
+| MTO (`values/crc`) | 0,28 | 0,40 | exacto: sale del render |
+| El operador de Keycloak y los Jobs del realm, mientras corren | 0,2 | 0,2 | el `LimitRange` del proyecto, si no dicen otra cosa |
+| OpenShift GitOps: Argo CD con sus valores de fabrica y su operador | 1,5 | 1,5 | estimado |
+| Los operadores de PostgreSQL y RabbitMQ | 0,2 | 0,2 | estimado |
+| OpenShift Local vacio | 2,5 a 3 | 2,5 a 3 | estimado |
+| **Total** | **4,7 a 5,2** | **4,8 a 5,3** | |
+
+MTO pide muy poco a proposito; lo que no cabe es lo de alrededor. **Con `cpus 4` lo mas probable es que no
+quepa**: se quedarian pods en `Pending` con `Insufficient cpu` (de Argo CD, lo primero). Por eso:
+
+- `crc config set cpus 6` para cualquiera de los dos tamanos, si la maquina tiene 6 hilos o mas (un procesador
+  de 4 nucleos con 8 hilos vale); `8` con el entero, para que ademas arranque en un tiempo razonable.
+- Si la maquina solo tiene 4 hilos, no hay forma limpia: se puede intentar y, si Argo CD no cabe, bajarle lo
+  que pide en su recurso `ArgoCD` (`oc -n openshift-gitops edit argocd openshift-gitops`, los `resources` de
+  cada componente). No esta probado ni automatizado.
+
+Las tres cifras estimadas no estan medidas: `oc describe node | grep -A8 'Allocated resources'` dice la suma
+de verdad en cuanto arranque crc, antes de lanzar nada.
+
 ## 1. Instalar y arrancar OpenShift Local
 
 En la maquina que lo va a correr (los ejemplos, en Linux):
@@ -70,7 +98,7 @@ En la maquina que lo va a correr (los ejemplos, en Linux):
 tar xvf crc-linux-amd64.tar.xz && mkdir -p ~/bin && cp crc-linux-*-amd64/crc ~/bin/ && export PATH=$PATH:$HOME/bin
 
 crc config set memory 13312      # en MiB. Con 32 GB: 20480
-crc config set cpus 4            # el minimo; mas si la maquina tiene mas nucleos (6 con 8)
+crc config set cpus 6            # hilos de la maquina; con 4, el minimo, lo mas probable es que no quepa (CPU, arriba)
 crc config set disk-size 60      # en GiB (por defecto, 31)
 crc config set pull-secret-file ~/pull-secret.txt
 
@@ -257,16 +285,32 @@ crc delete     # borra el cluster entero. Despues: crc start y otra vez desde el
 crc cleanup    # deshace lo que hizo crc setup en la maquina
 ```
 
-Para quitar solo MTO y volver a empezar sin borrar el cluster:
+Para quitar solo MTO y volver a empezar sin borrar el cluster, en este orden:
 
 ```bash
-oc -n openshift-gitops delete application mto-crc      # y Argo CD borra sus hijas y lo que desplegaron
-oc delete project mto-crc                              # lo que queda: las bases, las colas, los secretos
+# 1. La Application raiz. En crc lleva el finalizer de Argo CD (argocd_root_cascade_delete del inventario), asi
+#    que Argo CD borra antes sus hijas, y cada hija, lo que desplego. Tarda: espera a que no quede ninguna.
+oc -n openshift-gitops delete application mto-crc
+oc -n openshift-gitops get applications -l mto.alejandro.com/environment=crc     # hasta que no salga nada
+
+# 2. Lo que Argo CD no borra a proposito (las bases, el broker y el PVC llevan Delete=false), el operador de
+#    Keycloak, los secretos y la cuota: el proyecto entero, con sus PVC.
+oc delete project mto-crc
+
+# 3. Los volumenes, si se han quedado (abajo).
+oc get pv | grep mto-crc
 ```
 
-Las bases, el broker y el PVC llevan `Delete=false` (Argo CD no los borra aunque se quite la Application), y
-el StorageClass de crc **conserva** los volumenes (`Retain`): tras borrar el proyecto quedan sus
-`PersistentVolume` en `Released` (`oc get pv`), que se borran a mano.
+- Si en el paso 1 quedan hijas (una raiz creada antes de tener el finalizer, o que alguien borro con
+  `--cascade=orphan`), se borran por su etiqueta, siempre **despues** de la raiz, que si no las vuelve a crear:
+  `oc -n openshift-gitops delete applications -l mto.alejandro.com/environment=crc`.
+- No borres el proyecto antes de que terminen las Applications: se quedarian esperando a borrar recursos de un
+  proyecto que ya no existe. Si pasa, `oc -n openshift-gitops patch application <nombre> --type merge -p '{"metadata":{"finalizers":null}}'`.
+- El StorageClass de crc esta definido con `reclaimPolicy: Retain` en el repositorio con el que se construye
+  crc (`crc-org/snc`); aqui no se ha visto en un cluster. Compruebalo con `oc get storageclass`: si dice `Retain`,
+  tras borrar el proyecto quedan sus `PersistentVolume` en `Released`, con los datos, y se borran a mano
+  (`oc delete pv <nombre>`); si dice `Delete`, se van con sus PVC.
+- En staging y prod la raiz **no** lleva ese finalizer: borrarla por descuido no se lleva nada.
 
 ## Probar un cambio
 
@@ -275,6 +319,11 @@ Argo CD lee de GitHub, no de tu disco. Para probar un cambio en un chart o en un
 1. Subelo a una rama.
 2. `argocd_target_revision: <tu-rama>` en el inventario y `ansible-playbook ... --tags argocd`.
 3. Argo CD lo ve en unos minutos, o al momento con *Refresh* en su consola.
+
+**El realm va aparte.** El Job del realm no clona la rama de Argo CD sino `git.revision` del chart `mto-realm`
+(`master`, la misma para los diez repositorios): un cambio de realm en tu rama (una parcial, un script de
+`mto-platform`) no se aplica aunque Argo CD siga esa rama. Para probarlo, `git: {revision: <tu-rama>}` en un
+`gitops/values/crc/realm.yaml` de esa rama, y la rama tiene que existir **en los diez repositorios**.
 
 Antes de subirlo, lo mismo que el CI: `deploy/gitops/scripts/render.sh crc /tmp/render-crc` renderiza lo que
 va a aplicar Argo CD (`../README.md`, *Comprobar sin cluster*).
@@ -321,29 +370,31 @@ Nada de esto ha corrido contra un OpenShift. Por orden de probabilidad de que fa
 
 1. **Memoria en 16 GB.** Las cifras de OpenShift y de Argo CD son estimaciones. Sintomas: pods `Pending` o
    `Evicted`, la API lenta, `crc status` degradado. Salida: quitar un servicio mas, o darle mas memoria.
-2. **Los nombres de los paquetes y los canales de OLM** (`roles/operators/defaults/main.yml` y
+2. **CPU con 4 hilos** (*CPU*, arriba): lo que piden OpenShift y Argo CD esta estimado. Sintoma: pods
+   `Pending` con `Insufficient cpu`. Salida: `crc config set cpus 6` (o mas) y `crc stop && crc start`.
+3. **Los nombres de los paquetes y los canales de OLM** (`roles/operators/defaults/main.yml` y
    `projects_rhbk_channel`): `cloudnative-pg`/`stable-v1` y `rabbitmq-cluster-operator`/`stable` en
    `community-operators`, `openshift-gitops-operator`/`latest` y `rhbk-operator`/`stable-v26` en
    `redhat-operators`. Si uno no existe en el catalogo de tu version, su tarea «Esperar a que OLM resuelva»
    agota los reintentos: `oc get packagemanifests -n openshift-marketplace | grep -i <nombre>` y
    `oc describe packagemanifest <nombre> -n openshift-marketplace` dicen el canal bueno.
-3. **El login del playbook con `kubeadmin`** a traves de `community.okd` (el modulo `openshift_auth`) con el
+4. **El login del playbook con `kubeadmin`** a traves de `community.okd` (el modulo `openshift_auth`) con el
    certificado de crc.
-4. **Que los pods lleguen a Keycloak por su Route** (`https://mto-auth.apps-crc.testing` desde dentro del
+5. **Que los pods lleguen a Keycloak por su Route** (`https://mto-auth.apps-crc.testing` desde dentro del
    cluster) y confien en su CA: el almacen de confianza esta probado con una CA de pruebas, no con la de crc.
    Sintoma: un servicio que no arranca o responde 401 a todo, con `PKIX path building failed` o
    `UnknownHostException` en su log.
-5. **RHBK frente al Keycloak de upstream**: el recurso `Keycloak` del chart se probo con el operador de
+6. **RHBK frente al Keycloak de upstream**: el recurso `Keycloak` del chart se probo con el operador de
    upstream 26.1 (`hostname`, `bootstrapAdmin`, `proxy`, `db`). Y `deploy/crc/user.sh`, que usa `kcadm` y
    `bash` dentro de su pod.
-6. **RabbitMQ en OpenShift**: el `override` que le quita al pod su UID fijo solo se ha renderizado; y que
+7. **RabbitMQ en OpenShift**: el `override` que le quita al pod su UID fijo solo se ha renderizado; y que
    Argo CD no lo vea siempre `OutOfSync`.
-7. **La salud que Argo CD da a los recursos de los operadores** (que espere a `Cluster`, `RabbitmqCluster` y
+8. **La salud que Argo CD da a los recursos de los operadores** (que espere a `Cluster`, `RabbitmqCluster` y
    `Keycloak` antes de pasar de onda) y que los permisos del `ClusterRole` `mto-argocd-resources` le basten.
-8. **El Job del realm en OpenShift** (UID al azar, `git clone`, la imagen `ubi9/python-312`): corrio en kind
+9. **El Job del realm en OpenShift** (UID al azar, `git clone`, la imagen `ubi9/python-312`): corrio en kind
    con otra imagen.
-9. **La cuota** (`projects_quota` del inventario): si se queda corta, los pods no se crean y el evento lo dice
+10. **La cuota** (`projects_quota` del inventario): si se queda corta, los pods no se crean y el evento lo dice
    (`exceeded quota`).
-10. **El serving cert y la Route `passthrough` de `mto-field`**, y gRPC a traves del router.
-11. **Redis de Red Hat** (`registry.redhat.io/rhel9/redis-7`): arranca con `redis-server` por linea de
+11. **El serving cert y la Route `passthrough` de `mto-field`**, y gRPC a traves del router.
+12. **Redis de Red Hat** (`registry.redhat.io/rhel9/redis-7`): arranca con `redis-server` por linea de
     comandos; en kind se probo la imagen de Docker Hub.

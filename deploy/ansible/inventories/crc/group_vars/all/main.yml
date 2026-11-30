@@ -14,7 +14,7 @@ openshift_validate_certs: false
 argocd_repo_url: https://github.com/alexwarrior1991/mto-platform.git
 argocd_target_revision: master
 
-# Que se despliega. Con 32 GB (crc con 24 GB), todo: solo values-crc.yaml. Con 16 GB (crc con 13 GB), el
+# Que se despliega. Con 32 GB (crc con 20 GB), todo: solo values-crc.yaml. Con 16 GB (crc con 13 GB), el
 # subconjunto de values-crc-mini.yaml; para desplegarlo todo, quitar esa linea (deploy/crc/README.md, Memoria).
 argocd_value_files:
   - values-crc.yaml
@@ -43,3 +43,8 @@ operators_cert_manager_enabled: false
 
 # OLM en un nodo pequeno tarda: hasta 20 minutos por operador.
 operators_wait_retries: 120
+
+# Borrar la Application raiz borra tambien sus hijas y lo que desplegaron (deploy/crc/README.md, Parar,
+# arrancar y borrar). Solo aqui, que es de usar y tirar: en staging y prod un borrado por descuido de la raiz
+# no se lleva nada.
+argocd_root_cascade_delete: true

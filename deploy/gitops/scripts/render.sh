@@ -36,7 +36,8 @@ ejemplo_python=registry.access.redhat.com/ubi9/python-312@$digest_ejemplo
 mkdir -p "$salida"
 apps=(-f "$gitops/apps/values-$entorno.yaml")
 IFS=',' read -ra de_mas <<< "${RENDER_APPS_VALUES:-}"
-for fichero in "${de_mas[@]}"; do
+# ${x[@]+...}: con set -u, bash anterior a la 4.4 (el de macOS) da por no definido un array vacio.
+for fichero in ${de_mas[@]+"${de_mas[@]}"}; do
   apps+=(-f "$gitops/apps/$fichero")
 done
 "$helm" template "mto-$entorno" "$gitops/apps" "${apps[@]}" > "$salida/00-apps.yaml"
@@ -55,7 +56,7 @@ awk '
   chart="$gitops/../../$path"
   argumentos=()
   IFS=',' read -ra ficheros <<< "$files"
-  for fichero in "${ficheros[@]}"; do
+  for fichero in ${ficheros[@]+"${ficheros[@]}"}; do
     [ -f "$chart/$fichero" ] && argumentos+=(-f "$chart/$fichero")
   done
   if [ -n "${RENDER_EXTRA_VALUES:-}" ] && [ -f "$RENDER_EXTRA_VALUES/$release.yaml" ]; then
@@ -70,5 +71,5 @@ awk '
       deploy/gitops/charts/mto-infra) argumentos+=(--set-string "redis.image=$ejemplo_redis") ;;
     esac
   fi
-  "$helm" template "$release" "$chart" --namespace "$namespace" "${argumentos[@]}" > "$salida/$release.yaml"
+  "$helm" template "$release" "$chart" --namespace "$namespace" ${argumentos[@]+"${argumentos[@]}"} > "$salida/$release.yaml"
 done

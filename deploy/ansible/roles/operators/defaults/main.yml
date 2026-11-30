@@ -23,7 +23,7 @@ operators_cluster:
     own_namespace: true
     channel: stable-v1
     source: redhat-operators
-    enabled: true
+    enabled: "{{ operators_cert_manager_enabled }}"
   - name: odf-operator
     namespace: openshift-storage
     own_namespace: true
@@ -32,6 +32,11 @@ operators_cluster:
     enabled: "{{ operators_odf_enabled }}"
     namespace_labels:
       openshift.io/cluster-monitoring: "true"
+
+# cert-manager solo hace falta si algun servicio pide un Certificate (certificate.enabled del chart
+# mto-service: el de mto-field con el host publico). Con el serving cert de OpenShift, que es lo que traen los
+# values, no lo usa nadie.
+operators_cert_manager_enabled: true
 
 operators_odf_enabled: true
 operators_odf_channel: stable-4.18

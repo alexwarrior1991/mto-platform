@@ -1,0 +1,65 @@
+# OpenShift Local (crc): OpenShift de verdad (Routes, SCC, operadores por OLM) al tamano del entorno local: una
+# replica de todo, sin HPA ni PDB, y lo justo de memoria. Guia: deploy/crc/README.md.
+#
+# Los hosts cuelgan de apps-crc.testing, el dominio de aplicaciones fijo de crc, que su comodin cubre a un
+# nivel. Todo en https por el router: su certificado lo firma una CA del propio cluster, que el navegador no
+# conoce (la guia dice como aceptarla) y los pods tampoco (trustedCa, abajo).
+global:
+  environment: crc
+  appsDomain: apps-crc.testing
+  keycloakUrl: https://mto-auth.apps-crc.testing
+  frontendUrl: https://mto.apps-crc.testing
+  backofficeUrl: https://mto-backoffice.apps-crc.testing
+  # El router de crc corre en la red del nodo. Vacio: en la auditoria queda la IP con la que el router llega al
+  # pod, no la del navegador (deploy/README.md, La IP del cliente). Para aprender, da igual.
+  gatewayTrustedProxies: ""
+  tracing:
+    enabled: false
+    endpoint: ""
+  # Sin servidor de correo: mto-notification arranca igual (su sonda no mira el correo) y un envio falla.
+  mail:
+    host: smtp.mto.invalid
+    port: "25"
+    from: notificaciones@mto.invalid
+    auth: "false"
+    starttls: "false"
+    user: ""
+
+# Lo que sigue solo lo leen los servicios (mto-service). La ultima imagen de master de cada uno, como staging.
+image:
+  tag: latest
+
+# Los servicios validan cada token contra la URL publica de Keycloak, que es una Route con el certificado del
+# router: confian en su CA, que el role projects deja en este ConfigMap (projects_ingress_ca_configmap del
+# inventario crc). El frontal, que es nginx y no llama a Keycloak, lo apaga en su fichero.
+trustedCa:
+  configMap: mto-ingress-ca
+
+# Una replica fija. Sin HPA: crc trae apagada la monitorizacion del cluster y, sin ella, no hay metricas de
+# las que el HPA pueda leer. Sin PDB: con una replica solo estorbaria.
+replicas: 1
+hpa:
+  enabled: false
+pdb:
+  enabled: false
+
+# Un nodo de 4 CPU en el que OpenShift ya pide casi todas: la CPU pedida es simbolica. La memoria pedida es
+# con la que arranca una JVM de estas; el limite, el de staging rebajado.
+resources:
+  requests:
+    cpu: 20m
+    memory: 256Mi
+  limits:
+    memory: 768Mi
+
+# En un nodo con poca CPU, y con varios arrancando a la vez, un contexto de Spring tarda: hasta 10 minutos.
+probes:
+  startup:
+    failureThreshold: 120
+    periodSeconds: 5
+
+# Sin ServiceMonitor: sin la monitorizacion del cluster no hay Prometheus que lo lea (y puede no estar ni su
+# CRD, con lo que la Application no sincronizaria). Con crc config set enable-cluster-monitoring true y
+# projects_enable_user_workload_monitoring: true en el inventario, se puede quitar esta linea.
+serviceMonitor:
+  enabled: false

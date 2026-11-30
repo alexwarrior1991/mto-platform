@@ -3,3 +3,13 @@ argocd_instance: openshift-gitops
 argocd_repo_url: https://github.com/alexwarrior1991/mto-platform.git
 # La de cada inventario: staging sigue master; produccion, una etiqueta o un commit (llega vacia).
 argocd_target_revision: master
+
+# Los ficheros de values de deploy/gitops/apps con los que se renderiza la App of Apps, en orden. El del
+# entorno, y detras los que lo acoten (values-crc-mini.yaml apaga Applications para una maquina pequena).
+argocd_value_files:
+  - "values-{{ mto_environment }}.yaml"
+
+# Si la Application raiz lleva el finalizer de Argo CD: al borrarla, Argo CD borra antes sus hijas (que llevan
+# el suyo y borran lo que desplegaron, salvo lo marcado Delete=false). Por defecto no: borrar la raiz de un
+# entorno de verdad deja las hijas y todo lo desplegado como estaba. Lo pone el inventario de crc.
+argocd_root_cascade_delete: false

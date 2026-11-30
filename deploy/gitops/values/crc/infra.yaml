@@ -1,0 +1,40 @@
+# crc: una instancia de cada cosa, con lo minimo. Los operadores, los mismos de staging, por OLM.
+postgres:
+  instances: 1
+  storage:
+    size: 2Gi
+  resources:
+    requests:
+      cpu: 50m
+      memory: 256Mi
+    limits:
+      memory: 1Gi
+  parameters:
+    max_connections: "200"
+rabbitmq:
+  # Un nodo: las colas siguen siendo quorum (values/base/rabbitmq.yaml), con un solo miembro.
+  replicas: 1
+  storage:
+    size: 1Gi
+  resources:
+    requests:
+      cpu: 50m
+      memory: 512Mi
+    limits:
+      memory: 1Gi
+redis:
+  maxmemory: 64mb
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 128Mi
+keycloak:
+  instances: 1
+  resources:
+    requests:
+      cpu: 100m
+      memory: 768Mi
+    limits:
+      memory: 1280Mi

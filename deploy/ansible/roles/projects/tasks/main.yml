@@ -136,6 +136,46 @@
            | rejectattr('name', 'equalto', 'ghcr-pull') | list + [{'name': 'ghcr-pull'}] }}
   when: vault_ghcr_token | default('') | length > 0
 
+# La CA del router, para los pods que llaman a una Route (los servicios, a Keycloak). El operador de ingress la
+# publica en openshift-config-managed; aqui se copia al proyecto, que es donde un pod puede montarla.
+- name: Leer la CA del router
+  kubernetes.core.k8s_info:
+    api_version: v1
+    kind: ConfigMap
+    name: default-ingress-cert
+    namespace: openshift-config-managed
+  register: projects_ingress_ca
+  when: projects_ingress_ca_configmap | default('') | length > 0
+
+- name: Comprobar que el cluster publica la CA del router
+  ansible.builtin.assert:
+    that:
+      - projects_ingress_ca.resources | length > 0
+      - (projects_ingress_ca.resources[0].data | default({}) | dict2items | map(attribute='value') | join('')) is search('BEGIN CERTIFICATE')
+    fail_msg: >-
+      No encuentro la CA del router (ConfigMap default-ingress-cert de openshift-config-managed, con sus
+      certificados en PEM). Sin ella los servicios no pueden confiar en la Route de Keycloak: hay que dejarla a mano
+      en el ConfigMap {{ projects_ingress_ca_configmap }} de {{ mto_namespace }} (clave ca-bundle.crt) y vaciar
+      projects_ingress_ca_configmap, o dar al router un certificado de una CA publica.
+    quiet: true
+  when: projects_ingress_ca_configmap | default('') | length > 0
+
+- name: Dejar la CA del router en el proyecto
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: "{{ projects_ingress_ca_configmap }}"
+        namespace: "{{ mto_namespace }}"
+        labels:
+          app.kubernetes.io/part-of: mto
+      data:
+        # Todo lo que traiga, sea cual sea el nombre de su clave (hoy, ca-bundle.crt).
+        ca-bundle.crt: "{{ projects_ingress_ca.resources[0].data | dict2items | map(attribute='value') | join('\n') }}"
+  when: projects_ingress_ca_configmap | default('') | length > 0
+
 - name: Activar la monitorizacion de proyectos de usuario
   ansible.builtin.include_tasks: user_workload_monitoring.yml
   when: projects_enable_user_workload_monitoring | bool

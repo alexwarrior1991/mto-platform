@@ -22,3 +22,9 @@ projects_rhbk_channel: stable-v26
 # La instancia de Argo CD de OpenShift GitOps y la cuenta de su controlador.
 projects_argocd_namespace: openshift-gitops
 projects_argocd_controller_sa: openshift-gitops-argocd-application-controller
+
+# El nombre de un ConfigMap del proyecto en el que dejar la CA con la que el router firma las Routes (la clave
+# ca-bundle.crt de default-ingress-cert, en openshift-config-managed). Hace falta cuando el certificado del
+# router no es de una CA publica (el de fabrica de OpenShift, y el de OpenShift Local): los servicios lo montan
+# con trustedCa.configMap de su chart para poder hablar con Keycloak por su URL publica. Vacio: no se crea.
+projects_ingress_ca_configmap: ""

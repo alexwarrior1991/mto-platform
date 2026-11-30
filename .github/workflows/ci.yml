@@ -164,10 +164,10 @@ jobs:
           bash -n keycloak/apply-partials.sh
           bash -n scripts/e2e.sh
           bash -n deploy/gitops/scripts/render.sh
-          for script in deploy/local/*.sh; do bash -n "$script"; done
+          for script in deploy/local/*.sh deploy/crc/*.sh; do bash -n "$script"; done
           sudo apt-get install -y --no-install-recommends shellcheck >/dev/null 2>&1 || true
           command -v shellcheck >/dev/null && shellcheck keycloak/apply-partials.sh scripts/e2e.sh deploy/gitops/scripts/render.sh || true
-          command -v shellcheck >/dev/null && shellcheck -x deploy/local/*.sh || true
+          command -v shellcheck >/dev/null && shellcheck -x deploy/local/*.sh deploy/crc/*.sh || true
 
       # Lo de arriba lee los ficheros; lo que Keycloak hace con ellos solo se ve aplicandolos. Una
       # importacion parcial con OVERWRITE sustituye el cliente entero, y los ficheros de desarrollo
@@ -246,7 +246,8 @@ jobs:
           docker logs --tail 200 keycloak-deploy || true
 
   # deploy/: los charts de Argo CD y el playbook de Ansible. Sin cluster: helm lint y helm template de cada
-  # Application de los tres entornos (los dos de OpenShift y el local sobre kind, deploy/local) tal como las
+  # Application de los cuatro entornos (staging y prod, OpenShift Local, deploy/crc, y el local sobre kind,
+  # deploy/local) tal como las
   # renderizaria Argo CD (deploy/gitops/scripts/render.sh),
   # kubeconform sobre el resultado (los CRD de los operadores, del catalogo de datree; la Route, de
   # deploy/gitops/schemas), y ansible-lint y --syntax-check del playbook.
@@ -275,6 +276,11 @@ jobs:
           helm lint apps -f apps/values-staging.yaml
           helm lint apps -f apps/values-prod.yaml
           helm lint apps -f apps/values-local.yaml
+          helm lint apps -f apps/values-crc.yaml -f apps/values-crc-mini.yaml
+          helm lint charts/mto-infra -f values/crc/common.yaml -f values/crc/infra.yaml
+          helm lint charts/mto-realm -f values/base/realm.yaml -f values/crc/common.yaml
+          helm lint charts/mto-service -f values/base/spring.yaml -f values/base/rabbitmq.yaml \
+            -f values/base/configuration.yaml -f values/crc/common.yaml -f values/crc/configuration.yaml
           helm lint charts/mto-infra -f values/local/common.yaml -f values/local/infra.yaml
           helm lint charts/mto-realm -f values/base/realm.yaml -f values/local/common.yaml
           helm lint charts/mto-service -f values/base/spring.yaml -f values/base/rabbitmq.yaml \
@@ -288,6 +294,9 @@ jobs:
         run: |
           # El local (deploy/local) se despliega con este mismo render: que no se pudra sin que nadie lo vea.
           deploy/gitops/scripts/render.sh local "$RUNNER_TEMP/render/local"
+          # OpenShift Local (deploy/crc), en sus dos tamanos: entero y el subconjunto de una maquina de 16 GB.
+          deploy/gitops/scripts/render.sh crc "$RUNNER_TEMP/render/crc"
+          RENDER_APPS_VALUES=values-crc-mini.yaml deploy/gitops/scripts/render.sh crc "$RUNNER_TEMP/render/crc-mini"
           deploy/gitops/scripts/render.sh staging "$RUNNER_TEMP/render/staging"
           # Produccion no renderiza sin la etiqueta de cada imagen, sin la revision de su realm ni sin la version
           # de Redis y de Python (los pasos de abajo): aqui se les da una de ejemplo, para comprobar los charts y
@@ -309,6 +318,28 @@ jobs:
           if grep -n -E '^kind: (Route|ServiceMonitor|Certificate|HorizontalPodAutoscaler)$|openshift\.io/' \
                "$RUNNER_TEMP"/render/local/mto-*.yaml; then
             echo "El entorno local renderiza algo que kind no tiene"; exit 1
+          fi
+
+      # crc es OpenShift al tamano de una maquina: una replica de cada cosa, sin lo que su cluster no tiene
+      # (HPA, PDB, ServiceMonitor, Certificate), y cada servicio (cada JVM) con la CA del router; el frontal, no.
+      # El subconjunto deja fuera lo que dice values-crc-mini.yaml, y una Application que no existe no se apaga.
+      - name: The crc environment fits a single small node
+        working-directory: deploy/gitops
+        run: |
+          crc="$RUNNER_TEMP/render/crc"
+          if grep -n -E '^kind: (ServiceMonitor|Certificate|HorizontalPodAutoscaler|PodDisruptionBudget)$' "$crc"/mto-*.yaml; then
+            echo "El entorno crc renderiza algo que OpenShift Local no atiende"; exit 1
+          fi
+          for release in notification configuration stock users maintenance resources field gateway backoffice; do
+            grep -q 'name: truststore' "$crc/mto-$release.yaml" || { echo "mto-$release no monta la CA del router"; exit 1; }
+          done
+          if grep -q 'truststore' "$crc/mto-frontend.yaml"; then
+            echo "El frontal (nginx) lleva el almacen de confianza de una JVM"; exit 1
+          fi
+          test "$(grep -c '^kind: Application$' "$crc/00-apps.yaml")" = 12
+          test "$(grep -c '^kind: Application$' "$RUNNER_TEMP/render/crc-mini/00-apps.yaml")" = 6
+          if helm template x apps -f apps/values-crc.yaml --set 'disabledApplications={no-existe}' >/dev/null 2>&1; then
+            echo "El chart acepto apagar una Application que no existe"; exit 1
           fi
 
       # La regla del backoffice: su cookie de afinidad no existe con TLS passthrough, y el chart lo rechaza.
@@ -406,6 +437,7 @@ jobs:
         run: |
           ansible-playbook -i inventories/staging site.yml --syntax-check
           ansible-playbook -i inventories/prod site.yml --syntax-check
+          ansible-playbook -i inventories/crc site.yml --syntax-check
           ansible-lint --offline site.yml roles
 
   # Las pruebas de punta a punta de mto-frontend (e2e/) contra la plataforma entera, con los dos

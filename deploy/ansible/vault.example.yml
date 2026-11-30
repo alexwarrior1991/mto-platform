@@ -4,6 +4,8 @@
 #
 # Ese fichero esta en .gitignore. Cada secreto es distinto por entorno; uno vacio para el playbook antes de
 # crear nada (role secrets). Para generar uno: openssl rand -base64 32 | tr -d '/+=' | cut -c1-32
+# El usuario con el que entra el playbook (cluster-admin). En OpenShift Local: kubeadmin, y su contrasena la
+# dice "crc console --credentials".
 vault_openshift_username: ""
 vault_openshift_password: ""
 

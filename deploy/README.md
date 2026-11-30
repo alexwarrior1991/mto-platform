@@ -1,7 +1,9 @@
 # Desplegar MTO en OpenShift
 
-Un entorno (`staging` o `prod`) en OpenShift, con varias replicas de cada servicio. Sin cluster todavia, los
-mismos charts se prueban en un tercer entorno, `local`, sobre kind en tu maquina: `local/README.md`. Dos piezas:
+Un entorno (`staging` o `prod`) en OpenShift, con varias replicas de cada servicio. Sin cluster todavia hay
+otros dos, en tu maquina: `crc`, este mismo camino (Ansible y Argo CD) sobre OpenShift Local, el OpenShift de
+un nodo, con una replica de cada cosa (`crc/README.md`, una guia paso a paso para quien no conoce OpenShift);
+y `local`, los mismos charts sobre kind, sin OpenShift ni Argo CD (`local/README.md`). Dos piezas:
 
 - **Ansible** (`ansible/`) prepara el cluster y el proyecto una vez y cada vez que cambia un secreto: los
   operadores, el proyecto con su cuota, los secretos del vault y la Application raiz de Argo CD.
@@ -17,10 +19,12 @@ deploy/
 │   ├── charts/mto-infra/          PostgreSQL (CloudNativePG), RabbitMQ, Redis y Keycloak (RHBK)
 │   ├── charts/mto-realm/          el realm: un Job con keycloak-config-cli y otro que lo comprueba
 │   ├── values/{base,staging,prod} los values de cada Application
+│   ├── values/crc                 los de OpenShift Local (crc/)
 │   ├── values/local               los del entorno local sobre kind (local/)
 │   ├── schemas/                   el esquema de la Route para kubeconform
 │   └── scripts/render.sh          renderiza un entorno como Argo CD
 ├── keycloak/                      build_realm_import.py y un ejemplo de overrides
+├── crc/                           OpenShift Local: la guia y un script que crea un usuario del realm
 └── local/                         el entorno local: un cluster de kind, los operadores de upstream y los charts por ondas
 ```
 
@@ -77,14 +81,16 @@ proyecto: los nombres de host lo dicen).
 | role | que hace |
 |---|---|
 | `openshift_auth` | pide un token de la API con el usuario del vault (`redhat.openshift.openshift_auth`) y lo revoca al terminar, falle lo que falle |
-| `operators` | OpenShift GitOps, CloudNativePG, RabbitMQ Cluster Operator, cert-manager y ODF (solo la suscripcion: el `StorageCluster` es del cluster; `operators_odf_enabled: false` si ya hay RWX). Espera a que cada CSV este `Succeeded` |
-| `projects` | el proyecto (`argocd.argoproj.io/managed-by: openshift-gitops`), su `ResourceQuota` y su `LimitRange`, un `ClusterRole` con los recursos de los operadores que el controlador de Argo CD necesita y su `RoleBinding` en el proyecto, el pull secret de `ghcr.io` (si el vault trae token) anadido a la cuenta `default`, la monitorizacion de proyectos de usuario (`enableUserWorkload`, conservando el resto de `cluster-monitoring-config`) y RHBK, que solo se instala por namespace |
+| `operators` | OpenShift GitOps, CloudNativePG, RabbitMQ Cluster Operator, cert-manager (`operators_cert_manager_enabled: false` si ningun servicio pide un `Certificate`) y ODF (solo la suscripcion: el `StorageCluster` es del cluster; `operators_odf_enabled: false` si ya hay RWX). Espera a que cada CSV este `Succeeded` |
+| `projects` | el proyecto (`argocd.argoproj.io/managed-by: openshift-gitops`), su `ResourceQuota` y su `LimitRange`, un `ClusterRole` con los recursos de los operadores que el controlador de Argo CD necesita y su `RoleBinding` en el proyecto, el pull secret de `ghcr.io` (si el vault trae token) anadido a la cuenta `default`, la CA del router en un ConfigMap del proyecto (si `projects_ingress_ca_configmap` lo nombra: *El certificado del router*), la monitorizacion de proyectos de usuario (`enableUserWorkload`, conservando el resto de `cluster-monitoring-config`) y RHBK, que solo se instala por namespace |
 | `secrets` | los Secret del vault, con `no_log` (abajo) |
-| `argocd` | la comprobacion de salud de `Application` en la instancia de Argo CD (sin ella las ondas no esperan) y la Application raiz `mto-<entorno>` |
+| `argocd` | la comprobacion de salud de `Application` en la instancia de Argo CD (sin ella las ondas no esperan), las credenciales con las que Argo CD lee este repositorio si es privado (`vault_git_token`) y la Application raiz `mto-<entorno>` |
 
 ## Lo que despliega Argo CD
 
-La Application raiz renderiza `gitops/apps` con `values-<entorno>.yaml`, y Ansible le pasa el repositorio y la
+La Application raiz renderiza `gitops/apps` con `values-<entorno>.yaml` (`argocd_value_files` del inventario:
+detras puede ir otro que apague Applications con `disabledApplications`, como `values-crc-mini.yaml`), y
+Ansible le pasa el repositorio y la
 revision del inventario (`argocd_repo_url`, `argocd_target_revision`): la raiz y sus hijas siguen la misma, y
 promover un entorno es cambiar la de su inventario. Staging sigue `master`; la de produccion llega vacia y el
 playbook no sigue sin una etiqueta o un commit (*Promover a produccion*). Cada hija espera a que la onda anterior este sana:
@@ -185,6 +191,28 @@ Lo que cada servicio necesita para correr con mas de una, y donde esta:
   y las demas se leerian como propiedades.
 - Las conexiones a PostgreSQL: seis servicios con su pool de 10 y el HPA al maximo, mas Keycloak con 20 por
   instancia; `max_connections` de `mto-infra` lleva la cuenta.
+
+## El certificado del router
+
+Los servicios validan cada token contra la URL publica de Keycloak (`global.keycloakUrl`), que es una Route:
+al arrancar, o con el primer token, le piden sus claves por https. Si el certificado con el que el router
+sirve las Routes no lo firma una CA publica, la JVM no se fia y el servicio no arranca o responde 401 a todo
+(`PKIX path building failed` en su log). **Es lo que pasa en un OpenShift recien instalado**: su certificado
+de fabrica lo firma una CA del propio cluster. Dos salidas:
+
+- Dar al router un certificado comodin de una CA publica (o de la CA de la casa, si las imagenes ya confian en
+  ella). Es cosa del cluster, y es lo que suponen los values de staging y prod tal como estan.
+- O que los servicios confien en la CA del router: `projects_ingress_ca_configmap: mto-ingress-ca` en el
+  inventario (el role `projects` copia al proyecto la que publica el operador de ingress, `default-ingress-cert`
+  de `openshift-config-managed`) y `trustedCa.configMap: mto-ingress-ca` en `values/<entorno>/common.yaml`,
+  con `trustedCa.configMap: ""` en `frontend.yaml` (es nginx: ni llama a Keycloak ni tiene JVM). Cada
+  servicio arranca entonces con un contenedor de inicio que anade esa CA al almacen de confianza de su JVM.
+  Es lo que hace el entorno `crc`. Vale para cualquier otra CA: un ConfigMap del proyecto con sus certificados
+  en PEM.
+
+Lo segundo no llega a quien no es un servicio: el navegador de cada persona, y el Prometheus de la
+monitorizacion de usuario, que pide su token a esa misma URL (los ServiceMonitor no llevan `tlsConfig`: con
+una CA privada no raspan).
 
 ## La IP del cliente
 
@@ -289,7 +317,8 @@ kubeconform -strict -summary \
 (cd deploy/ansible && ansible-playbook -i inventories/staging site.yml --syntax-check && ansible-lint --offline site.yml roles)
 ```
 
-Es lo que hace el job `deploy` del CI, con los tres entornos (el local, para que no se pudra; produccion, con `RENDER_IMAGE_TAG`: sin las
+Es lo que hace el job `deploy` del CI, con los cuatro entornos (el local y crc, con sus dos tamanos, para que
+no se pudran; produccion, con `RENDER_IMAGE_TAG`: sin las
 etiquetas de sus imagenes, la revision de su realm y la version de Redis y de Python no renderiza, *Promover a
 produccion*). El job `realm` prueba el camino del realm contra
 un Keycloak limpio: `build_realm_import.py`, keycloak-config-cli dos veces y `check_applied_realm.py

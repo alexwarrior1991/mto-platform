@@ -31,6 +31,10 @@ global:
 
 # Lo que sigue solo lo leen los servicios (mto-service): en staging, la ultima imagen de master y menos
 # recursos.
+#
+# Si el router de este cluster sirve las Routes con el certificado de fabrica (una CA del propio cluster, no
+# una publica), los servicios no se fian de la Route de Keycloak: trustedCa.configMap aqui, y vacio en
+# frontend.yaml (deploy/README.md, El certificado del router).
 image:
   tag: latest
 hpa:

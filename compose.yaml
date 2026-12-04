@@ -697,6 +697,12 @@ services:
       MESSAGING_SIGNATURE_SECRET: ${MESSAGING_SIGNATURE_SECRET:-}
       MESSAGING_SIGNATURE_MODE: ${MESSAGING_SIGNATURE_MODE:-OPTIONAL}
       OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-http://otel.mto.local:4318/v1/traces}
+      # mto-stock: el material de un parte sale del almacen al enviarlo, con la cuenta de servicio.
+      APP_STOCK_ENABLED: "true"
+      MTO_STOCK_URL: ${MTO_STOCK_URL:-http://stock:8080}
+      KEYCLOAK_TOKEN_URI: ${KEYCLOAK_ISSUER_URI:-http://auth.mto.local:8082/realms/mto}/protocol/openid-connect/token
+      KEYCLOAK_SERVICE_CLIENT_ID: mto-production-svc
+      KEYCLOAK_SERVICE_CLIENT_SECRET: ${MTO_PRODUCTION_SERVICE_CLIENT_SECRET:?falta en .env, copiese .env.example}
       KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://auth.mto.local:8082/realms/mto}
       KEYCLOAK_CLIENT_ID: mto-production-api
       KEYCLOAK_AUDIENCE: mto-production-api

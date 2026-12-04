@@ -8,8 +8,12 @@ env:
   APP_RABBITMQ_ENABLED: "true"
   APP_RABBITMQ_MASTER_DATA_LISTENER_ENABLED: "true"
   APP_RABBITMQ_RESOURCES_LISTENER_ENABLED: "true"
+  APP_STOCK_ENABLED: "true"
+  MTO_STOCK_URL: http://mto-stock:8080
   KEYCLOAK_CLIENT_ID: mto-production-api
   KEYCLOAK_AUDIENCE: mto-production-api
+  KEYCLOAK_TOKEN_URI: "{{ .Values.global.keycloakUrl }}/realms/mto/protocol/openid-connect/token"
+  KEYCLOAK_SERVICE_CLIENT_ID: mto-production-svc
 
 secretEnv:
   DATABASE_USERNAME:
@@ -18,3 +22,6 @@ secretEnv:
   DATABASE_PASSWORD:
     secret: mto-db-production
     key: password
+  KEYCLOAK_SERVICE_CLIENT_SECRET:
+    secret: mto-keycloak-client-secrets
+    key: KC_CLIENT_SECRET_MTO_PRODUCTION_SVC

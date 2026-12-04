@@ -406,6 +406,7 @@ puesto sin pasar por ese fichero (`check_realm_consistency.py` lo exige).
 | `mto-position-supervisor` | `notification-inbox`, `notification-activity-read` | `field-team`, `field-supervise` | `maintenance-read`, `maintenance-write` | `config-read` | `stock-read` | `resources-read`, `resources-location-write` | `production-read`, `production-write`, `production-supervise` |
 | `mto-position-chief-supervisor` | `notification-inbox`, `notification-activity-read` | `field-team`, `field-supervise` | `maintenance-read`, `maintenance-write`, `maintenance-supervise` | `config-read` | `stock-read` | `resources-read`, `resources-location-write` | `production-read`, `production-write`, `production-supervise` |
 | `mto-position-chief-maintenance` | `notification-inbox`, `notification-activity-read` | `field-watch` | `maintenance-read`, `maintenance-write`, `maintenance-supervise`, `maintenance-delete` | `config-read` | `stock-read` | `resources-read`, `resources-write`, `resources-fleet-write`, `resources-location-write` | `production-read` |
+| `mto-position-chief-construction` | `notification-inbox`, `notification-activity-read` | — | — | `config-read` | `stock-read` | `resources-read`, `resources-write`, `resources-fleet-write`, `resources-location-write` | `production-read`, `production-write`, `production-supervise`, `production-delete` |
 | `mto-position-project-manager` | `notification-inbox`, `notification-activity-read` | `field-watch` | `maintenance-read` | `config-read` | `stock-read` | `resources-read` | `production-read` |
 
 `field-watch` es el tablero de una posesion en solo lectura (`WatchPossessionBoard`, sin abrir, cerrar
@@ -430,9 +431,9 @@ Los crea el paso 7. La contraseña de todos es `local`.
 | `recursos.lector` / `.gestor` / `.responsable` | `mto-resources-viewer` / `mto-resources-manager` / `mto-resources-admin` |
 | `produccion.lector` / `.encargado` / `.responsable` | `mto-production-viewer` / `mto-production-foreman` / `mto-production-manager` |
 | `equipo.operario` / `.jefe` / `.supervisor` / `.jefe-supervisores` | `mto-position-worker` / `mto-position-team-leader` / `mto-position-supervisor` / `mto-position-chief-supervisor` |
-| `mantenimiento.jefe` / `proyecto.jefe` | `mto-position-chief-maintenance` / `mto-position-project-manager` |
+| `mantenimiento.jefe` / `construccion.jefe` / `proyecto.jefe` | `mto-position-chief-maintenance` / `mto-position-chief-construction` / `mto-position-project-manager` |
 
-Los seis ultimos, uno por puesto, los trae `mto-resources-dev.json`. `equipo.operario` y
+Los siete ultimos, uno por puesto, los trae `mto-resources-dev.json`. `equipo.operario` y
 `equipo.jefe` estan en el grupo `A` (lo declara la parcial de `mto-field`, aplicada antes que los
 ficheros de desarrollo), asi que con `field-team` se unen en `mto-field` a los turnos del equipo `A`;
 `equipo.supervisor` y `equipo.jefe-supervisores`, con `field-supervise`, a cualquiera. Hasta que se

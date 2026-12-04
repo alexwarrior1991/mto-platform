@@ -169,6 +169,37 @@
         }
       },
       {
+        "name": "mto-position-chief-construction",
+        "description": "Puesto de jefe de construccion: todo el control de produccion de la obra (tambien borrar), el personal, los equipos y la flota, y la lectura de infraestructura, almacen y actividad",
+        "composite": true,
+        "composites": {
+          "client": {
+            "mto-notification-api": [
+              "notification-inbox",
+              "notification-activity-read"
+            ],
+            "mto-configuration-api": [
+              "config-read"
+            ],
+            "mto-stock-api": [
+              "stock-read"
+            ],
+            "mto-resources-api": [
+              "resources-read",
+              "resources-write",
+              "resources-fleet-write",
+              "resources-location-write"
+            ],
+            "mto-production-api": [
+              "production-read",
+              "production-write",
+              "production-supervise",
+              "production-delete"
+            ]
+          }
+        }
+      },
+      {
         "name": "mto-position-project-manager",
         "description": "Puesto de jefe de proyecto: consulta del mantenimiento, del personal y la flota, de la infraestructura y del almacen, con su bandeja y el registro de actividad",
         "composite": true,

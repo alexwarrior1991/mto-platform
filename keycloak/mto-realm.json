@@ -148,6 +148,16 @@
           }
         },
         {
+          "name": "audiencia-mto-production-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "mto-production-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        },
+        {
           "name": "grupos",
           "protocol": "openid-connect",
           "protocolMapper": "oidc-group-membership-mapper",

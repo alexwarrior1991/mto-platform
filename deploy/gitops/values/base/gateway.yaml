@@ -13,6 +13,7 @@ env:
   MTO_USERS_URL: http://mto-users:8080
   MTO_NOTIFICATION_URL: http://mto-notification:8080
   MTO_RESOURCES_URL: http://mto-resources:8080
+  MTO_PRODUCTION_URL: http://mto-production:8080
   APP_CORS_ALLOWED_ORIGINS: "{{ .Values.global.frontendUrl }},{{ .Values.global.backofficeUrl }}"
   # Detras del router de OpenShift, que reescribe las X-Forwarded-*.
   SERVER_FORWARD_HEADERS_STRATEGY: framework

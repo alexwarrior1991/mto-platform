@@ -2,8 +2,8 @@
 
 Entorno de **desarrollo local** del dominio MTO: una sola infraestructura compartida por
 `mto-configuration`, `mto-stock`, `mto-maintenance`, `mto-users`, `mto-notification`, `mto-field`,
-`mto-resources`, `mto-gateway`, `mto-backoffice` y `mto-frontend`, y el realm de Keycloak que los
-diez usan.
+`mto-resources`, `mto-production`, `mto-gateway`, `mto-backoffice` y `mto-frontend`, y el realm de
+Keycloak que los once usan.
 
 Los entornos desplegados no salen de aqui sino de `deploy/`: OpenShift con varias replicas, preparado con
 Ansible y desplegado con Argo CD a partir de los mismos ficheros del realm (abajo, «Desplegar en
@@ -50,6 +50,7 @@ mto/
 ├── mto-notification/
 ├── mto-field/
 ├── mto-resources/
+├── mto-production/
 ├── mto-gateway/
 ├── mto-backoffice/
 └── mto-frontend/
@@ -172,6 +173,18 @@ la trae; lleva `build` ademas de `image`, como el backoffice, para construirla d
 hermano cuando no existe (una rama de trabajo). Su parcial trae los perfiles `mto-resources-*`; los perfiles de puesto, que cruzan
 servicios, viven aqui (abajo).
 
+`mto-production` (el control de produccion de la obra: los partes diarios de los equipos de construccion
+y el avance por actividad, via y paquete de ejecucion) tiene el perfil `production` y su propia base en
+el mismo Postgres; escucha en el 8091 y el gateway lo publica en `/api/production`. Lo que hay que
+construir le llega de `mto-configuration` (su cola `mto.production.master-data.queue`, atada a
+`mto.master-data.#`) y quien lo construye, de `mto-resources` (`mto.production.resources.queue`, atada
+a `mto.resources.team.*`); lo suyo sale por `mto.production.exchange`. Por eso se levanta con los
+perfiles `configuration` y `resources`. Lo que ya existia en ellos se trae republicandolo alli (los
+perfiles, seccionadores y aisladores en Trabajos > Republicar; los equipos con
+`POST /actuator/republish` de `mto-resources`). Su cuenta de servicio, `mto-production-svc`, recibe
+`stock-read` y `stock-write` en el paso 8, para la salida del material de un parte. Lleva `build`
+ademas de `image`, como `mto-resources`.
+
 ### Trabajar sobre un servicio
 
 Levanta todo, para el que vayas a tocar y arrancalo desde el IDE contra esta misma
@@ -208,6 +221,7 @@ MTO_STOCK_URL=http://host.docker.internal:8080
 | `mto-field` | 8087 (Actuator; gRPC en 9094, sin pasar por el gateway) |
 | `mto-field` (segunda replica, perfil `field-cluster`) | 8088 (Actuator; gRPC en 9095) |
 | `mto-resources` | 8089 |
+| `mto-production` | 8091 |
 | `mto-gateway` | 8090 |
 | Keycloak | 8082 (management 9000) |
 | Jaeger | 16686 (OTLP HTTP 4318, gRPC 4317) |
@@ -265,12 +279,13 @@ Esta es la parte que antes no tenia dueño. Ahora se ensambla en un orden fijo:
 | 5 | `mto-maintenance-partial-import.json` | maintenance | `mto-maintenance-api`, `mto-maintenance-svc`, sus permisos y los perfiles `mto-maintenance-*` |
 | 5b | `mto-users-partial-import.json` | users | `mto-users-api`, `mto-users-svc`, sus permisos y los perfiles `mto-users-*` |
 | 5c | `mto-field-partial-import.json` | field | `mto-field-api`, `mto-field-svc`, sus permisos y los perfiles `mto-field-*`. Su cuenta de servicio nombra `mto-maintenance-api`, que ya existe, y el responsable `notification-inbox` y `notification-activity-read` de `mto-notification-api`, que va la primera |
-| 5d | `mto-backoffice-partial-import.json` | backoffice | `mto-backoffice`, el cliente de login del backoffice web (confidencial, Authorization Code) con los audience mapper hacia los ocho API; no declara roles |
+| 5d | `mto-production-partial-import.json` | production | `mto-production-api`, sus permisos, los perfiles `mto-production-*` y la cuenta de servicio `mto-production-svc`. Detras de las de configuracion, almacen, recursos y notificaciones, cuyos roles nombran sus perfiles |
+| 5e | `mto-backoffice-partial-import.json` | backoffice | `mto-backoffice`, el cliente de login del backoffice web (confidencial, Authorization Code) con los audience mapper hacia los ocho API; no declara roles |
 | 6 | `keycloak/mto-ops-cross-service.json` | platform | `mto-ops`, que agrupa el Actuator de **los ocho** (y la bandeja, el registro y la administracion de `mto-notification`) |
 | 6b | `keycloak/mto-positions-cross-service.json` | platform | los perfiles de puesto `mto-position-*` (abajo), que nombran roles de seis API: detras de todas las parciales y delante de los usuarios de desarrollo, que los llevan |
 | 6c | `keycloak/mto-metrics-cross-service.json` | platform | `mto-metrics-svc`, la cuenta de servicio con la que Prometheus raspa `/actuator/prometheus` de los ocho API en OpenShift (los ServiceMonitor de `deploy/`): confidencial, solo `client_credentials`, con los ocho audience mapper; sus roles, en el paso 8 |
-| 7 | `mto-notification-dev.json` / `mto-configuration-dev.json` / `mto-stock-dev.json` / `mto-maintenance-dev.json` / `mto-users-dev.json` / `mto-field-dev.json` / `mto-resources-dev.json` / `mto-backoffice-dev.json` | cada servicio | usuarios de desarrollo (por `partialImport`; los de puesto, en `mto-resources-dev.json`) y secretos locales de las cuentas de servicio y del cliente `mto-backoffice` (por la API de administracion, sobre el cliente ya importado) |
-| 8 | *(API de administracion)* | platform | `stock-read` y `stock-write` para la cuenta de servicio `mto-maintenance-svc`; `view-users`, `query-users`, `manage-users`, `view-clients`, `query-clients` y `view-realm` de `realm-management` para `mto-users-svc`; `view-events`, `view-users`, `query-users`, `view-clients`, `query-clients` y `view-realm` para `mto-notification-svc`; `maintenance-read` y `maintenance-write` de `mto-maintenance-api` para `mto-field-svc`; `view-users`, `query-users` y `view-realm` para `mto-resources-svc`; `resources-telematics-write` de `mto-resources-api` para `mto-telematics-svc`; `ops-metrics` de los ocho API para `mto-metrics-svc` |
+| 7 | `mto-notification-dev.json` / `mto-configuration-dev.json` / `mto-stock-dev.json` / `mto-maintenance-dev.json` / `mto-users-dev.json` / `mto-field-dev.json` / `mto-resources-dev.json` / `mto-production-dev.json` / `mto-backoffice-dev.json` | cada servicio | usuarios de desarrollo (por `partialImport`; los de puesto, en `mto-resources-dev.json`) y secretos locales de las cuentas de servicio y del cliente `mto-backoffice` (por la API de administracion, sobre el cliente ya importado) |
+| 8 | *(API de administracion)* | platform | `stock-read` y `stock-write` para las cuentas de servicio `mto-maintenance-svc` y `mto-production-svc`; `view-users`, `query-users`, `manage-users`, `view-clients`, `query-clients` y `view-realm` de `realm-management` para `mto-users-svc`; `view-events`, `view-users`, `query-users`, `view-clients`, `query-clients` y `view-realm` para `mto-notification-svc`; `maintenance-read` y `maintenance-write` de `mto-maintenance-api` para `mto-field-svc`; `view-users`, `query-users` y `view-realm` para `mto-resources-svc`; `resources-telematics-write` de `mto-resources-api` para `mto-telematics-svc`; `ops-metrics` de los ocho API para `mto-metrics-svc` |
 | 9 | *(API de administracion)* | platform | los eventos del realm tal como los declara `mto-realm.json` (`events/config` y el atributo `adminEventsExpiration`) y, si se aplican los usuarios de desarrollo, el `smtpServer` hacia Mailpit de `mto-realm-local.json` |
 
 El paso 1 lo hace el contenedor al arrancar (`--import-realm`); del 1b al 9, `apply-partials.sh`.
@@ -379,19 +394,19 @@ pueda aplicar en un entorno desplegado sin arrastrarlos:
 
 Un perfil de servicio (`mto-maintenance-technician`, `mto-warehouse-viewer`...) dice que se puede
 hacer en un servicio; un **perfil de puesto** dice que puede hacer en todo el dominio quien ocupa un
-puesto de la organizacion de `mto-resources`. Cruzan seis servicios, asi que no son de ninguno: viven
+puesto de la organizacion de `mto-resources`. Cruzan siete servicios, asi que no son de ninguno: viven
 en `keycloak/mto-positions-cross-service.json`, como `mto-ops`, y cada uno lista sus roles de cliente
 uno a uno, sin anidar perfiles de servicio, para que lo que uno de ellos gane despues no lo gane un
 puesto sin pasar por ese fichero (`check_realm_consistency.py` lo exige).
 
-| perfil | `mto-notification-api` | `mto-field-api` | `mto-maintenance-api` | `mto-configuration-api` | `mto-stock-api` | `mto-resources-api` |
-|---|---|---|---|---|---|---|
-| `mto-position-worker` | `notification-inbox` | `field-team` | `maintenance-read` | — | — | `resources-read` |
-| `mto-position-team-leader` | `notification-inbox` | `field-team` | `maintenance-read`, `maintenance-write` | `config-read` | `stock-read` | `resources-read`, `resources-location-write` |
-| `mto-position-supervisor` | `notification-inbox`, `notification-activity-read` | `field-team`, `field-supervise` | `maintenance-read`, `maintenance-write` | `config-read` | `stock-read` | `resources-read`, `resources-location-write` |
-| `mto-position-chief-supervisor` | `notification-inbox`, `notification-activity-read` | `field-team`, `field-supervise` | `maintenance-read`, `maintenance-write`, `maintenance-supervise` | `config-read` | `stock-read` | `resources-read`, `resources-location-write` |
-| `mto-position-chief-maintenance` | `notification-inbox`, `notification-activity-read` | `field-watch` | `maintenance-read`, `maintenance-write`, `maintenance-supervise`, `maintenance-delete` | `config-read` | `stock-read` | `resources-read`, `resources-write`, `resources-fleet-write`, `resources-location-write` |
-| `mto-position-project-manager` | `notification-inbox`, `notification-activity-read` | `field-watch` | `maintenance-read` | `config-read` | `stock-read` | `resources-read` |
+| perfil | `mto-notification-api` | `mto-field-api` | `mto-maintenance-api` | `mto-configuration-api` | `mto-stock-api` | `mto-resources-api` | `mto-production-api` |
+|---|---|---|---|---|---|---|---|
+| `mto-position-worker` | `notification-inbox` | `field-team` | `maintenance-read` | — | — | `resources-read` | `production-read` |
+| `mto-position-team-leader` | `notification-inbox` | `field-team` | `maintenance-read`, `maintenance-write` | `config-read` | `stock-read` | `resources-read`, `resources-location-write` | `production-read`, `production-write` |
+| `mto-position-supervisor` | `notification-inbox`, `notification-activity-read` | `field-team`, `field-supervise` | `maintenance-read`, `maintenance-write` | `config-read` | `stock-read` | `resources-read`, `resources-location-write` | `production-read`, `production-write`, `production-supervise` |
+| `mto-position-chief-supervisor` | `notification-inbox`, `notification-activity-read` | `field-team`, `field-supervise` | `maintenance-read`, `maintenance-write`, `maintenance-supervise` | `config-read` | `stock-read` | `resources-read`, `resources-location-write` | `production-read`, `production-write`, `production-supervise` |
+| `mto-position-chief-maintenance` | `notification-inbox`, `notification-activity-read` | `field-watch` | `maintenance-read`, `maintenance-write`, `maintenance-supervise`, `maintenance-delete` | `config-read` | `stock-read` | `resources-read`, `resources-write`, `resources-fleet-write`, `resources-location-write` | `production-read` |
+| `mto-position-project-manager` | `notification-inbox`, `notification-activity-read` | `field-watch` | `maintenance-read` | `config-read` | `stock-read` | `resources-read` | `production-read` |
 
 `field-watch` es el tablero de una posesion en solo lectura (`WatchPossessionBoard`, sin abrir, cerrar
 ni ordenar nada): el jefe de mantenimiento y el jefe de proyecto siguen la noche desde fuera.
@@ -413,6 +428,7 @@ Los crea el paso 7. La contraseña de todos es `local`.
 | `notificacion.lector` / `.auditor` / `.responsable` | `mto-notification-viewer` / `mto-notification-auditor` / `mto-notification-admin` |
 | `campo.tecnico1` / `.tecnico2` / `campo.responsable` | `mto-field-technician` / `mto-field-technician` / `mto-field-supervisor` |
 | `recursos.lector` / `.gestor` / `.responsable` | `mto-resources-viewer` / `mto-resources-manager` / `mto-resources-admin` |
+| `produccion.lector` / `.encargado` / `.responsable` | `mto-production-viewer` / `mto-production-foreman` / `mto-production-manager` |
 | `equipo.operario` / `.jefe` / `.supervisor` / `.jefe-supervisores` | `mto-position-worker` / `mto-position-team-leader` / `mto-position-supervisor` / `mto-position-chief-supervisor` |
 | `mantenimiento.jefe` / `proyecto.jefe` | `mto-position-chief-maintenance` / `mto-position-project-manager` |
 
@@ -625,7 +641,7 @@ exige `down -v`.
 
 ### Una base nueva en un stack ya levantado
 
-Una base que se anade despues (las de `mto-notification`, `mto-field` y `mto-resources` lo fueron)
+Una base que se anade despues (las de `mto-notification`, `mto-field`, `mto-resources` y `mto-production` lo fueron)
 no aparece sola en un volumen que ya existia, porque el init no vuelve a ejecutarse. No hace falta
 `down -v` ni perder datos: el guion es reejecutable (crea solo lo que no existe), asi que basta con
 recrear `postgres` para que lleve las variables nuevas y pasarselo a `psql` dentro del contenedor:

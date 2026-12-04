@@ -18,6 +18,9 @@
             ],
             "mto-resources-api": [
               "resources-read"
+            ],
+            "mto-production-api": [
+              "production-read"
             ]
           }
         }
@@ -47,6 +50,10 @@
             "mto-resources-api": [
               "resources-read",
               "resources-location-write"
+            ],
+            "mto-production-api": [
+              "production-read",
+              "production-write"
             ]
           }
         }
@@ -78,6 +85,11 @@
             "mto-resources-api": [
               "resources-read",
               "resources-location-write"
+            ],
+            "mto-production-api": [
+              "production-read",
+              "production-write",
+              "production-supervise"
             ]
           }
         }
@@ -110,6 +122,11 @@
             "mto-resources-api": [
               "resources-read",
               "resources-location-write"
+            ],
+            "mto-production-api": [
+              "production-read",
+              "production-write",
+              "production-supervise"
             ]
           }
         }
@@ -144,6 +161,9 @@
               "resources-write",
               "resources-fleet-write",
               "resources-location-write"
+            ],
+            "mto-production-api": [
+              "production-read"
             ]
           }
         }
@@ -172,6 +192,9 @@
             ],
             "mto-resources-api": [
               "resources-read"
+            ],
+            "mto-production-api": [
+              "production-read"
             ]
           }
         }

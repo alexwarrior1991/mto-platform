@@ -32,6 +32,9 @@
 \getenv resources_db        MTO_RESOURCES_DB
 \getenv resources_user      MTO_RESOURCES_USER
 \getenv resources_pass      MTO_RESOURCES_PASSWORD
+\getenv production_db       MTO_PRODUCTION_DB
+\getenv production_user     MTO_PRODUCTION_USER
+\getenv production_pass     MTO_PRODUCTION_PASSWORD
 
 -- mto-configuration ------------------------------------------------------------------------------
 
@@ -104,11 +107,24 @@ SELECT format('CREATE DATABASE %I OWNER %I', :'resources_db', :'resources_user')
 WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = :'resources_db')
 \gexec
 
+-- mto-production ---------------------------------------------------------------------------------
+--
+-- Anadida despues de las demas, como la de mto-resources: sobre un volumen ya inicializado hay que
+-- pasarle este fichero a psql dentro del contenedor (vease README.md).
+
+SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', :'production_user', :'production_pass')
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'production_user')
+\gexec
+
+SELECT format('CREATE DATABASE %I OWNER %I', :'production_db', :'production_user')
+WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = :'production_db')
+\gexec
+
 -- El esquema de mto-configuration ------------------------------------------------------------
 --
 -- Flyway esta configurado con default-schema y schemas y sabe crearlo, pero necesita privilegios
 -- sobre la base entera para ello. Se crea aqui con el dueño correcto para no tener que darselos.
--- mto-stock, mto-maintenance, mto-notification, mto-field y mto-resources usan el esquema public de
+-- mto-stock, mto-maintenance, mto-notification, mto-field, mto-resources y mto-production usan el esquema public de
 -- su propia base y no necesitan nada equivalente.
 
 \connect :configuration_db

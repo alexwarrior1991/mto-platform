@@ -3,7 +3,7 @@
 env:
   SPRING_RABBITMQ_HOST: mto-rabbitmq
   SPRING_RABBITMQ_PORT: "5672"
-  # Las colas de los consumidores (mto-stock, mto-maintenance, mto-notification y mto-resources) son quorum
+  # Las colas de los consumidores (mto-stock, mto-maintenance, mto-notification, mto-resources y mto-production) son quorum
   # en OpenShift: sobreviven a la caida de un nodo. Las demas aplicaciones no leen esta variable.
   APP_RABBITMQ_QUEUES_TYPE: quorum
   APP_RABBITMQ_QUEUES_DELIVERY_LIMIT: "5"

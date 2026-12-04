@@ -46,6 +46,11 @@
               "resources-read",
               "ops-metrics",
               "ops-write"
+            ],
+            "mto-production-api": [
+              "production-read",
+              "ops-metrics",
+              "ops-write"
             ]
           }
         }

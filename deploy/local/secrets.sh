@@ -60,6 +60,7 @@ maintenance mto_maintenance_user
 notification mto_notification_user
 field mto_field_user
 resources mto_resources_user
+production mto_production_user
 keycloak keycloak
 USUARIOS
 
@@ -71,7 +72,7 @@ crear mto-keycloak-admin Opaque username=admin "password=$(generar)"
 paso "Los secretos de los clientes de Keycloak"
 # Los de secrets_keycloak_clients del role secrets: build_realm_import.py falla si falta uno.
 clientes=()
-for cliente in MTO_CONFIGURATION_SVC MTO_MAINTENANCE_SVC MTO_USERS_SVC MTO_NOTIFICATION_SVC MTO_RESOURCES_SVC \
+for cliente in MTO_CONFIGURATION_SVC MTO_MAINTENANCE_SVC MTO_USERS_SVC MTO_NOTIFICATION_SVC MTO_RESOURCES_SVC MTO_PRODUCTION_SVC \
                MTO_TELEMATICS_SVC MTO_FIELD_SVC MTO_METRICS_SVC MTO_BACKOFFICE; do
   clientes+=("KC_CLIENT_SECRET_$cliente=$(generar)")
 done

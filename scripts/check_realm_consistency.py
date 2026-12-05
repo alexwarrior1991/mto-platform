@@ -31,6 +31,7 @@ CLIENTES_API = (
     "mto-notification-api",
     "mto-field-api",
     "mto-resources-api",
+    "mto-production-api",
 )
 
 # Los eventos de acceso que mto-notification necesita leer del realm. Sin LOGIN y LOGIN_ERROR no
@@ -643,6 +644,8 @@ def main():
         ("mto-maintenance-partial-import.json", leer(raiz / "mto-maintenance" / "keycloak" / "mto-maintenance-partial-import.json")),
         ("mto-users-partial-import.json", leer(raiz / "mto-users" / "keycloak" / "mto-users-partial-import.json")),
         ("mto-field-partial-import.json", leer(raiz / "mto-field" / "keycloak" / "mto-field-partial-import.json")),
+        # Sus perfiles nombran roles de configuracion, recursos, almacen y notificaciones, que ya existen.
+        ("mto-production-partial-import.json", leer(raiz / "mto-production" / "keycloak" / "mto-production-partial-import.json")),
         ("mto-backoffice-partial-import.json", leer(raiz / "mto-backoffice" / "keycloak" / "mto-backoffice-partial-import.json")),
         ("mto-ops-cross-service.json", cruzado),
         # Nombra roles de seis API: detras de todas las parciales. Y delante de los ficheros de
@@ -657,6 +660,7 @@ def main():
         ("mto-users-dev.json", leer(raiz / "mto-users" / "keycloak" / "mto-users-dev.json")),
         ("mto-field-dev.json", leer(raiz / "mto-field" / "keycloak" / "mto-field-dev.json")),
         ("mto-resources-dev.json", leer(raiz / "mto-resources" / "keycloak" / "mto-resources-dev.json")),
+        ("mto-production-dev.json", leer(raiz / "mto-production" / "keycloak" / "mto-production-dev.json")),
         ("mto-backoffice-dev.json", leer(raiz / "mto-backoffice" / "keycloak" / "mto-backoffice-dev.json")),
     ]
     # Las parciales que crean clientes y permisos: todo lo que va ANTES del perfil cruzado.

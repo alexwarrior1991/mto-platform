@@ -13,6 +13,7 @@
 #   docker compose --profile notification up -d                     # el registro de actividad y las notificaciones
 #   docker compose --profile maintenance --profile field up -d     # la consola en directo del bloqueo de via (gRPC) y el mantenimiento al que llama
 #   docker compose --profile resources --profile maintenance up -d # personal, organizacion y flota, y el mantenimiento que los usa
+#   docker compose --profile production --profile configuration --profile resources up -d # el control de produccion de la obra y de quien recibe sus datos
 #
 # El caso habitual de desarrollo es levantar todo, parar el servicio que se va a tocar y
 # arrancarlo desde el IDE contra esta misma infraestructura. Por eso Keycloak y el colector OTLP
@@ -104,6 +105,9 @@ services:
       MTO_RESOURCES_DB: ${MTO_RESOURCES_DB:-mto_resources}
       MTO_RESOURCES_USER: ${MTO_RESOURCES_USER:-mto_resources_user}
       MTO_RESOURCES_PASSWORD: ${MTO_RESOURCES_PASSWORD:?falta en .env, copiese .env.example}
+      MTO_PRODUCTION_DB: ${MTO_PRODUCTION_DB:-mto_production}
+      MTO_PRODUCTION_USER: ${MTO_PRODUCTION_USER:-mto_production_user}
+      MTO_PRODUCTION_PASSWORD: ${MTO_PRODUCTION_PASSWORD:?falta en .env, copiese .env.example}
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
@@ -657,6 +661,64 @@ services:
       rabbitmq: {condition: service_healthy}
       keycloak: {condition: service_healthy}
 
+  # Control de produccion de la obra: los partes diarios de los equipos de construccion y el avance por
+  # actividad, via y paquete de ejecucion. No llama a nadie para saber que hay que construir ni quien lo
+  # construye: los datos maestros de mto-configuration (mto.master-data.#) y los equipos de mto-resources
+  # (mto.resources.team.*) le llegan por RabbitMQ, cada cosa en su propia cola con su DLX y su DLQ, y
+  # publica lo suyo en mto.production.exchange. Sin depends_on de configuration ni de resources a
+  # proposito: estan en otros perfiles. Lo que ya existia en ellos se trae republicandolo alli.
+  #
+  # Lleva 'build' ademas de 'image', como resources: su CI publica la imagen en GHCR al fusionar en
+  # master; compose solo la construye desde el checkout hermano (../mto-production) si no existe todavia.
+  production:
+    image: ghcr.io/alexwarrior1991/mto-production:${MTO_PRODUCTION_TAG:-latest}
+    build:
+      context: ../mto-production
+    container_name: mto-production
+    profiles: [all, production]
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: ${MTO_PRODUCTION_SPRING_PROFILE:-prod}
+      SERVER_PORT: 8080
+      DATABASE_URL: jdbc:postgresql://postgres:5432/${MTO_PRODUCTION_DB:-mto_production}
+      DATABASE_USERNAME: ${MTO_PRODUCTION_USER:-mto_production_user}
+      DATABASE_PASSWORD: ${MTO_PRODUCTION_PASSWORD:?falta en .env, copiese .env.example}
+      SPRING_FLYWAY_ENABLED: "true"
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER:-mto}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?falta en .env, copiese .env.example}
+      SPRING_RABBITMQ_VIRTUAL_HOST: ${RABBITMQ_VHOST:-/}
+      APP_RABBITMQ_ENABLED: "true"
+      APP_RABBITMQ_MASTER_DATA_LISTENER_ENABLED: "true"
+      APP_RABBITMQ_RESOURCES_LISTENER_ENABLED: "true"
+      SPRING_RABBITMQ_LISTENER_OBSERVATION_ENABLED: "true"
+      # El mismo secreto que los demas productores y consumidores.
+      MESSAGING_SIGNATURE_SECRET: ${MESSAGING_SIGNATURE_SECRET:-}
+      MESSAGING_SIGNATURE_MODE: ${MESSAGING_SIGNATURE_MODE:-OPTIONAL}
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-http://otel.mto.local:4318/v1/traces}
+      # mto-stock: el material de un parte sale del almacen al enviarlo, con la cuenta de servicio.
+      APP_STOCK_ENABLED: "true"
+      MTO_STOCK_URL: ${MTO_STOCK_URL:-http://stock:8080}
+      KEYCLOAK_TOKEN_URI: ${KEYCLOAK_ISSUER_URI:-http://auth.mto.local:8082/realms/mto}/protocol/openid-connect/token
+      KEYCLOAK_SERVICE_CLIENT_ID: mto-production-svc
+      KEYCLOAK_SERVICE_CLIENT_SECRET: ${MTO_PRODUCTION_SERVICE_CLIENT_SECRET:?falta en .env, copiese .env.example}
+      KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://auth.mto.local:8082/realms/mto}
+      KEYCLOAK_CLIENT_ID: mto-production-api
+      KEYCLOAK_AUDIENCE: mto-production-api
+      KEYCLOAK_AUDIENCE_VALIDATION_ENABLED: "true"
+      APP_SECURITY_EXPOSE_API_DOCS: ${APP_SECURITY_EXPOSE_API_DOCS:-true}
+      MANAGEMENT_HEALTH_RABBIT_ENABLED: "false"
+    extra_hosts:
+      - "auth.mto.local:host-gateway"
+      - "otel.mto.local:host-gateway"
+    ports:
+      - "${MTO_PRODUCTION_PORT:-8091}:8080"
+    depends_on:
+      postgres: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+      keycloak: {condition: service_healthy}
+
   # El borde: aqui nace la traza distribuida y aqui se autentica. No persiste nada, asi que no
   # depende de la infraestructura de datos.
   #
@@ -677,12 +739,13 @@ services:
       MTO_USERS_URL: ${MTO_USERS_URL:-http://users:8080}
       MTO_NOTIFICATION_URL: ${MTO_NOTIFICATION_URL:-http://notification:8080}
       MTO_RESOURCES_URL: ${MTO_RESOURCES_URL:-http://resources:8080}
+      MTO_PRODUCTION_URL: ${MTO_PRODUCTION_URL:-http://production:8080}
       KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://auth.mto.local:8082/realms/mto}
       OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-http://otel.mto.local:4318/v1/traces}
       APP_CORS_ALLOWED_ORIGINS: ${APP_CORS_ALLOWED_ORIGINS:-http://localhost:4200,http://localhost:5173}
     # host.docker.internal no existe en Linux salvo que se declare; hace falta si se apunta
-    # MTO_CONFIGURATION_URL, MTO_STOCK_URL, MTO_MAINTENANCE_URL, MTO_USERS_URL, MTO_NOTIFICATION_URL o
-    # MTO_RESOURCES_URL a un servicio arrancado desde el IDE.
+    # MTO_CONFIGURATION_URL, MTO_STOCK_URL, MTO_MAINTENANCE_URL, MTO_USERS_URL, MTO_NOTIFICATION_URL,
+    # MTO_RESOURCES_URL o MTO_PRODUCTION_URL a un servicio arrancado desde el IDE.
     extra_hosts:
       - "host.docker.internal:host-gateway"
       - "auth.mto.local:host-gateway"

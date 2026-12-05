@@ -24,7 +24,7 @@ disabledApplications: []
 # Las ondas esperan a que la anterior este Healthy (la comprobacion de salud de Application que deploy/ansible
 # anade a Argo CD): primero la infraestructura y el realm; mto-maintenance antes que mto-resources (que publica
 # con mandatory=true hacia la cola de mantenimiento) y mto-resources antes que mto-field (la cola de sus
-# posiciones es de mto-resources); el gateway cuando ya estan los servicios y los frontales al final.
+# posiciones es de mto-resources) y que mto-production (que escucha sus equipos); el gateway cuando ya estan los servicios y los frontales al final.
 applications:
   - name: infra
     chart: mto-infra
@@ -62,6 +62,10 @@ applications:
     chart: mto-service
     wave: 5
     valueFiles: [spring.yaml, rabbitmq.yaml, field.yaml]
+  - name: production
+    chart: mto-service
+    wave: 5
+    valueFiles: [spring.yaml, rabbitmq.yaml, production.yaml]
   - name: gateway
     chart: mto-service
     wave: 6

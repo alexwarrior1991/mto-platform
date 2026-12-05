@@ -20,6 +20,7 @@ git:
     - mto-maintenance
     - mto-users
     - mto-field
+    - mto-production
     - mto-backoffice
   # Secret con la clave "token" para repositorios privados. Es opcional: el role secrets de deploy/ansible lo
   # crea solo si el vault trae vault_git_token (y lo quita si deja de traerlo), y el Job lo lee si existe; sin

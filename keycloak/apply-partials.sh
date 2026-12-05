@@ -57,11 +57,14 @@ FICHEROS=(
   "$HERMANOS/mto-users/keycloak/mto-users-partial-import.json"
   # La consola de campo (gRPC): su cuenta de servicio nombra mto-maintenance-api, que ya existe.
   "$HERMANOS/mto-field/keycloak/mto-field-partial-import.json"
+  # El control de produccion: sus perfiles nombran roles de mto-configuration-api, mto-resources-api,
+  # mto-stock-api y mto-notification-api, y su cuenta de servicio, mto-stock-api; todos existen ya.
+  "$HERMANOS/mto-production/keycloak/mto-production-partial-import.json"
   # El backoffice web solo aporta su cliente de login (Authorization Code con secreto) con los
   # audience mapper hacia los ocho API: no declara roles, comprueba los de mto-configuration-api.
   "$HERMANOS/mto-backoffice/keycloak/mto-backoffice-partial-import.json"
   "$AQUI/mto-ops-cross-service.json"
-  # Los perfiles de puesto (operario, jefe de equipo, supervisor...): cruzan seis servicios, asi que
+  # Los perfiles de puesto (operario, jefe de equipo, supervisor...): cruzan siete servicios, asi que
   # van detras de todas sus parciales. Los usuarios de puesto de mto-resources-dev.json los nombran.
   "$AQUI/mto-positions-cross-service.json"
   # La cuenta de servicio con la que los ServiceMonitor de OpenShift raspan /actuator/prometheus:
@@ -82,6 +85,7 @@ if [[ $CON_USUARIOS -eq 1 ]]; then
     "$HERMANOS/mto-field/keycloak/mto-field-dev.json"
     # Ademas de los de recursos, los usuarios de cada puesto: detras de mto-positions-cross-service.json.
     "$HERMANOS/mto-resources/keycloak/mto-resources-dev.json"
+    "$HERMANOS/mto-production/keycloak/mto-production-dev.json"
     "$HERMANOS/mto-backoffice/keycloak/mto-backoffice-dev.json"
   )
 fi
@@ -337,11 +341,15 @@ conceder_roles_de_servicio mto-resources-svc realm-management view-users query-u
 # solo resources-telematics-write, que no abre nada mas.
 conceder_roles_de_servicio mto-telematics-svc mto-resources-api resources-telematics-write
 
+# mto-production registra en mto-stock la salida del material gastado en un parte: stock-read y
+# stock-write de mto-stock-api, como mto-maintenance-svc.
+conceder_roles_de_servicio mto-production-svc mto-stock-api stock-read stock-write
+
 # Las metricas de cada servicio (/actuator/prometheus) piden ops-metrics de SU API. La cuenta con la que
 # las raspa Prometheus lleva ese rol en los ocho y nada mas: ni ops-write ni un permiso de negocio, que
 # es la diferencia con el perfil mto-ops de una persona.
 for api in mto-configuration-api mto-stock-api mto-gateway-api mto-maintenance-api mto-users-api \
-           mto-notification-api mto-field-api mto-resources-api; do
+           mto-notification-api mto-field-api mto-resources-api mto-production-api; do
   conceder_roles_de_servicio mto-metrics-svc "$api" ops-metrics
 done
 

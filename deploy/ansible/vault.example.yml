@@ -17,6 +17,7 @@ vault_db_passwords:
   notification: ""
   field: ""
   resources: ""
+  production: ""
   keycloak: ""
 
 vault_redis_password: ""
@@ -37,6 +38,7 @@ vault_keycloak_client_secrets:
   MTO_NOTIFICATION_SVC: ""
   MTO_RESOURCES_SVC: ""
   MTO_TELEMATICS_SVC: ""
+  MTO_PRODUCTION_SVC: ""
   MTO_FIELD_SVC: ""
   MTO_METRICS_SVC: ""
   MTO_BACKOFFICE: ""

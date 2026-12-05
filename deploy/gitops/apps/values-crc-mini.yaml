@@ -8,4 +8,5 @@ disabledApplications:
   - maintenance
   - resources
   - field
+  - production
   - backoffice

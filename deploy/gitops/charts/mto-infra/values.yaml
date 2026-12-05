@@ -45,6 +45,9 @@ postgres:
     - name: mto_resources
       owner: mto_resources_user
       secret: mto-db-resources
+    - name: mto_production
+      owner: mto_production_user
+      secret: mto-db-production
     - name: keycloak
       owner: keycloak
       secret: mto-db-keycloak

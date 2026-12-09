@@ -358,6 +358,26 @@ jobs:
             echo "El chart acepto una Route passthrough con cookie de afinidad"; exit 1
           fi
 
+      # La espera del preStop se descuenta de la gracia del pod: si no cabe, el apagado ordenado no tendria
+      # tiempo y el chart no renderiza; con 0 no hay preStop, y por defecto lo lleva con las tres sondas con
+      # su timeout.
+      - name: The preStop sleep fits in the termination grace period
+        working-directory: deploy/gitops
+        run: |
+          render() { helm template x charts/mto-service --set name=mto-x --set image.repository=x "$@"; }
+          if render --set preStop.sleepSeconds=55 >/dev/null 2>&1; then
+            echo "El chart acepto un preStop que no cabe en terminationGracePeriodSeconds"; exit 1
+          fi
+          if render --set preStop.sleepSeconds=-1 >/dev/null 2>&1; then
+            echo "El chart acepto un preStop negativo"; exit 1
+          fi
+          if render --set preStop.sleepSeconds=0 | grep -q 'preStop:'; then
+            echo "Con preStop.sleepSeconds=0 el chart sigue poniendo el preStop"; exit 1
+          fi
+          render > "$RUNNER_TEMP/por-defecto.yaml"
+          grep -q 'command: \["sleep", "10"\]' "$RUNNER_TEMP/por-defecto.yaml"
+          test "$(grep -c 'timeoutSeconds: 3$' "$RUNNER_TEMP/por-defecto.yaml")" = 3
+
       # Produccion no sigue latest: sin etiqueta o con latest el chart no renderiza; con la de un commit, si,
       # y los demas entornos siguen como estaban.
       - name: Production refuses latest and an empty image tag

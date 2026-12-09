@@ -181,7 +181,7 @@ Lo que cada servicio necesita para correr con mas de una, y donde esta:
   OpenShift (`mto-field-tls`, firmado por la CA del servicio y para `mto-field.<proyecto>.svc`: un cliente de
   fuera la nombra con `--authority` y confia en esa CA, como el simulador con `--tls --ca --authority`). Con
   un certificado del host publico, `certificate.enabled` de cert-manager y sin la anotacion del serving cert.
-  `terminationGracePeriodSeconds: 75` y un timeout de la Route de una noche. Cada pod es una replica del bus
+  `terminationGracePeriodSeconds: 85` y un timeout de la Route de una noche. Cada pod es una replica del bus
   (su id, el nombre del pod).
 - **`mto-gateway`** confia en las cabeceras del router (`SERVER_FORWARD_HEADERS_STRATEGY=framework`) y llama a
   cada servicio por su Service. La IP del cliente que apuntan los servicios no sale de ahi, sino de
@@ -189,8 +189,22 @@ Lo que cada servicio necesita para correr con mas de una, y donde esta:
   nginx no usa los dominios de busqueda).
 - Ningun pod recibe las variables de enlace de los Services (`enableServiceLinks: false`): `MTO_STOCK_PORT`
   y las demas se leerian como propiedades.
-- Las conexiones a PostgreSQL: seis servicios con su pool de 10 y el HPA al maximo, mas Keycloak con 20 por
+- Las conexiones a PostgreSQL: siete servicios con su pool de 10 y el HPA al maximo, mas Keycloak con 20 por
   instancia; `max_connections` de `mto-infra` lleva la cuenta.
+- **Un pod que se va no corta peticiones.** Al borrarlo (un despliegue, un escalado a la baja, un nodo que se
+  vacia), Kubernetes lo saca de los endpoints del Service y le manda el SIGTERM a la vez, pero el router y
+  los demas pods tardan unos segundos en enterarse y le siguen llamando. El chart le pone un `preStop` que
+  duerme `preStop.sleepSeconds` (10 s; 0 lo quita) antes del SIGTERM: mientras, atiende como siempre, y el
+  apagado ordenado de Spring (`server.shutdown: graceful`, 30 s por fase) empieza sin nadie llamando. Esa
+  espera se descuenta de `terminationGracePeriodSeconds`, asi que la gracia la cuenta: 55 s por defecto
+  (10 + 30 y 15 de margen), 85 en `mto-field` (10, 30 de gRPC, 30 de Spring y su adios al bus) y 30 en el
+  frontal (10 y 20 para nginx). Un `preStop` que no cabe en la gracia no renderiza. Es un `sleep` del propio
+  contenedor (`exec`), no la accion `sleep` de Kubernetes, que en el 1.29 de OpenShift 4.16 aun no esta
+  activa; las imagenes de los servicios y la de nginx lo traen. Para que sirva, el SIGTERM tiene que llegar a
+  la JVM: tiene que ser el PID 1 del contenedor (`exec java` en el `ENTRYPOINT`, o el `sh` de Alpine, que lo
+  hace solo con una orden unica).
+- Las tres sondas esperan la respuesta `probes.timeoutSeconds` (3 s; Kubernetes da 1 s si no se dice, y una
+  pausa de la JVM bastaba para sacar un pod sano del Service o reiniciarlo).
 
 ## El certificado del router
 

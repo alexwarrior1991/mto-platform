@@ -28,6 +28,7 @@ resources:
   limits:
     memory: 128Mi
 
+# Los 10 s del preStop del chart y 20 para que nginx acabe lo que tenga a medias.
 terminationGracePeriodSeconds: 30
 
 route:

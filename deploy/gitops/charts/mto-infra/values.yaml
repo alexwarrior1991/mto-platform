@@ -19,8 +19,9 @@ postgres:
       memory: 1Gi
     limits:
       memory: 2Gi
-  # Cada replica de un servicio con base abre su pool entero (Hikari, 10): seis servicios con el HPA al
-  # maximo de produccion (4) son 240, mas los dos Keycloak (keycloak.dbPoolMaxSize) y las del operador.
+  # Cada replica de un servicio con base abre su pool entero (Hikari, 10): siete servicios (las bases de
+  # abajo) con el HPA al maximo de produccion (4) son 280, mas los dos Keycloak (keycloak.dbPoolMaxSize, 40
+  # entre los dos) y las del operador.
   # Subir un maxReplicas o un DATABASE_POOL_MAX_SIZE es revisar esta cuenta.
   parameters:
     max_connections: "400"

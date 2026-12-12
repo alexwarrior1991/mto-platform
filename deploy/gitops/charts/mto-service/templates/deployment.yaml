@@ -1,3 +1,10 @@
+{{- if not (regexMatch "^-?[0-9]+$" (toString .Values.preStop.sleepSeconds)) }}
+{{- fail (printf "%s: preStop.sleepSeconds (%v) tiene que ser un numero entero de segundos: otro valor se leeria como 0 y quitaria el preStop sin avisar" (include "mto-service.name" .) .Values.preStop.sleepSeconds) }}
+{{- end }}
+{{- $preStop := int .Values.preStop.sleepSeconds }}
+{{- if or (lt $preStop 0) (ge $preStop (int .Values.terminationGracePeriodSeconds)) }}
+{{- fail (printf "%s: preStop.sleepSeconds (%d) tiene que caber en terminationGracePeriodSeconds (%d): la espera del preStop se descuenta de la gracia, y lo que quede es lo que tiene el apagado ordenado antes del SIGKILL" (include "mto-service.name" .) $preStop (int .Values.terminationGracePeriodSeconds)) }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -114,23 +121,36 @@ spec:
                   name: {{ $ref.secret }}
                   key: {{ $ref.key }}
             {{- end }}
+          {{- if gt $preStop 0 }}
+          # Antes del SIGTERM: el pod ya esta saliendo de los endpoints del Service, pero el router y los demas
+          # pods tardan unos segundos en enterarse y siguen mandandole peticiones. Mientras duerme las atiende
+          # como siempre; el apagado ordenado empieza despues, sin nadie llamando. Con exec y no con la accion
+          # sleep de Kubernetes, que en el 1.29 de OpenShift 4.16 (el minimo, deploy/README.md) no esta activa.
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", {{ $preStop | quote }}]
+          {{- end }}
           startupProbe:
             httpGet:
               path: {{ .Values.probes.startup.path }}
               port: http
             periodSeconds: {{ .Values.probes.startup.periodSeconds }}
+            timeoutSeconds: {{ .Values.probes.timeoutSeconds }}
             failureThreshold: {{ .Values.probes.startup.failureThreshold }}
           livenessProbe:
             httpGet:
               path: {{ .Values.probes.liveness.path }}
               port: http
             periodSeconds: 10
+            timeoutSeconds: {{ .Values.probes.timeoutSeconds }}
             failureThreshold: 3
           readinessProbe:
             httpGet:
               path: {{ .Values.probes.readiness.path }}
               port: http
             periodSeconds: 5
+            timeoutSeconds: {{ .Values.probes.timeoutSeconds }}
             failureThreshold: 3
           resources:
             {{- toYaml .Values.resources | nindent 12 }}

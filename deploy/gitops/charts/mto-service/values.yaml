@@ -46,6 +46,10 @@ trustedCa:
   key: ca-bundle.crt
 
 probes:
+  # Cuanto espera cada sonda la respuesta. Kubernetes da 1 s si no se dice, y una pausa del recolector o un
+  # nodo cargado bastaban para sacar el pod del Service o, a la tercera, reiniciarlo. Menor que el periodo
+  # de la sonda mas frecuente (readiness, 5 s; el arranque del frontal, 3 s).
+  timeoutSeconds: 3
   # Las de Spring Boot (management.endpoint.health.probes.enabled); el frontal las cambia por /healthz.
   liveness:
     path: /actuator/health/liveness
@@ -64,9 +68,19 @@ resources:
   limits:
     memory: 1Gi
 
-# Cuanto se le da al apagado antes del SIGKILL: el apagado ordenado de Spring (30 s por fase) y lo que
-# necesite cada servicio (mto-field: la gracia de los streams gRPC y su adios al bus de replicas).
-terminationGracePeriodSeconds: 45
+# Cuanto se le da al apagado antes del SIGKILL: la espera del preStop (abajo), que se descuenta de aqui, el
+# apagado ordenado de Spring (30 s por fase) y lo que necesite cada servicio (mto-field: la gracia de los
+# streams gRPC y su adios al bus de replicas). 10 + 30, y 15 s de margen.
+terminationGracePeriodSeconds: 55
+
+# Lo que espera el pod, ya marcado para borrar, antes de recibir el SIGTERM: el tiempo que tardan el router
+# y los demas pods en dejar de mandarle peticiones (los endpoints del Service se propagan despues de que
+# empiece el borrado, y el router recarga cada 5 s). Sin ella, un despliegue o un escalado a la baja cortaba
+# las que llegaban con el servidor ya cerrando. Un `sleep` dentro del contenedor (lo traen las imagenes de
+# los servicios y la de nginx). Tiene que caber en terminationGracePeriodSeconds, o el chart no renderiza;
+# 0 la quita.
+preStop:
+  sleepSeconds: 10
 
 podAnnotations: {}
 

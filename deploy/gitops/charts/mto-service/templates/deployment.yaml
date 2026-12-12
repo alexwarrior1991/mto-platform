@@ -1,3 +1,6 @@
+{{- if not (regexMatch "^-?[0-9]+$" (toString .Values.preStop.sleepSeconds)) }}
+{{- fail (printf "%s: preStop.sleepSeconds (%v) tiene que ser un numero entero de segundos: otro valor se leeria como 0 y quitaria el preStop sin avisar" (include "mto-service.name" .) .Values.preStop.sleepSeconds) }}
+{{- end }}
 {{- $preStop := int .Values.preStop.sleepSeconds }}
 {{- if or (lt $preStop 0) (ge $preStop (int .Values.terminationGracePeriodSeconds)) }}
 {{- fail (printf "%s: preStop.sleepSeconds (%d) tiene que caber en terminationGracePeriodSeconds (%d): la espera del preStop se descuenta de la gracia, y lo que quede es lo que tiene el apagado ordenado antes del SIGKILL" (include "mto-service.name" .) $preStop (int .Values.terminationGracePeriodSeconds)) }}

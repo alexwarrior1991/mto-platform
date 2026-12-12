@@ -201,8 +201,7 @@ Lo que cada servicio necesita para correr con mas de una, y donde esta:
   frontal (10 y 20 para nginx). Un `preStop` que no cabe en la gracia no renderiza. Es un `sleep` del propio
   contenedor (`exec`), no la accion `sleep` de Kubernetes, que en el 1.29 de OpenShift 4.16 aun no esta
   activa; las imagenes de los servicios y la de nginx lo traen. Para que sirva, el SIGTERM tiene que llegar a
-  la JVM: tiene que ser el PID 1 del contenedor (`exec java` en el `ENTRYPOINT`, o el `sh` de Alpine, que lo
-  hace solo con una orden unica).
+  la JVM: tiene que ser el PID 1 del contenedor (`exec java` en el `ENTRYPOINT` de cada imagen).
 - Las tres sondas esperan la respuesta `probes.timeoutSeconds` (3 s; Kubernetes da 1 s si no se dice, y una
   pausa de la JVM bastaba para sacar un pod sano del Service o reiniciarlo).
 

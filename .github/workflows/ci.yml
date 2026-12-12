@@ -371,7 +371,11 @@ jobs:
           if render --set preStop.sleepSeconds=-1 >/dev/null 2>&1; then
             echo "El chart acepto un preStop negativo"; exit 1
           fi
-          if render --set preStop.sleepSeconds=0 | grep -q 'preStop:'; then
+          if render --set-string preStop.sleepSeconds=10s >/dev/null 2>&1; then
+            echo "El chart acepto un preStop que no es un numero entero"; exit 1
+          fi
+          render --set preStop.sleepSeconds=0 > "$RUNNER_TEMP/sin-prestop.yaml"
+          if grep -q 'preStop:' "$RUNNER_TEMP/sin-prestop.yaml"; then
             echo "Con preStop.sleepSeconds=0 el chart sigue poniendo el preStop"; exit 1
           fi
           render > "$RUNNER_TEMP/por-defecto.yaml"

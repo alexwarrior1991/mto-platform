@@ -23,7 +23,8 @@ Cada repositorio traia su propio stack completo, y eso provocaba tres problemas 
   fallaba**: ni un error, ni un aviso.
 - **Los stacks chocaban de puertos** en 5432, 5672, 15672, 8082, 9000, 16686 y 4318.
 
-Aqui hay un solo Postgres con las seis bases, un solo Redis, **un solo broker**, un solo Keycloak,
+Aqui hay un solo Postgres con las siete bases (las de `mto-configuration`, `mto-stock`,
+`mto-maintenance`, `mto-notification`, `mto-field`, `mto-resources` y `mto-production`), un solo Redis, **un solo broker**, un solo Keycloak,
 un solo colector de trazas y un solo buzon de correo (Mailpit) al que va todo lo que se manda en
 local.
 
@@ -71,7 +72,7 @@ docker compose --profile all up -d                              # todo
 docker compose up -d                                            # solo infraestructura
 docker compose --profile stock up -d                            # infraestructura + mto-stock
 docker compose --profile stock --profile maintenance up -d      # mto-maintenance y el stock al que llama
-docker compose --profile configuration --profile gateway up -d  # dos de cinco
+docker compose --profile configuration --profile gateway up -d  # dos de las once aplicaciones
 docker compose --profile users --profile gateway up -d          # administracion de usuarios detras del gateway
 docker compose --profile backoffice --profile gateway up -d     # el backoffice y el gateway al que llama
 docker compose --profile frontend --profile gateway up -d       # la SPA y el gateway al que llama

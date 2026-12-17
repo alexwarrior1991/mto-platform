@@ -2,6 +2,12 @@
   "realm": "mto",
   "enabled": true,
   "displayName": "MTO (local)",
+  "loginTheme": "mto",
+  "internationalizationEnabled": true,
+  "supportedLocales": [
+    "es"
+  ],
+  "defaultLocale": "es",
   "accessTokenLifespan": 300,
   "ssoSessionIdleTimeout": 1800,
   "ssoSessionMaxLifespan": 36000,

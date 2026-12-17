@@ -346,6 +346,24 @@ existe, Keycloak crea un rol vacio con ese nombre y la persona entra sin permiso
 ficheros de desarrollo van al final, detras de los perfiles de puesto que llevan los usuarios de
 puesto de `mto-resources-dev.json`.
 
+### La pagina de login
+
+El login del realm tiene el estilo de las dos aplicaciones: verde y blanco, con JetBrains Mono. Es el tema `mto`
+de `keycloak/themes/mto`, que los dos realm piden (`loginTheme`) junto con el castellano
+(`internationalizationEnabled`, `supportedLocales` y `defaultLocale` en `es`, el unico idioma, asi que no hay
+selector). Hereda del de Keycloak 26 (`keycloak.v2`) y solo cambia la hoja de estilo
+(`login/resources/css/mto.css`): las plantillas, los textos y los ids del formulario (`#username`, `#password`,
+`#kc-login`, los del e2e) son los de Keycloak, asi que una version nueva no obliga a rehacer nada. Lo mismo vale
+para todas las paginas del login: entrar, la contrasena temporal que pone `mto-users`, los errores y la
+confirmacion de cierre de sesion. La letra (OFL-1.1, con su `OFL.txt`) y las imagenes las sirve el propio
+Keycloak. Los colores son los de `src/ui/brand.js` y `src/styles/app.css` de `mto-frontend` y los de
+`styles.css` de `mto-backoffice`: un cambio alli se trae aqui.
+
+El compose lo monta en `/opt/keycloak/themes/mto`, y `start-dev` no guarda los temas en cache: un cambio en
+`keycloak/themes/mto` se ve al recargar. En un entorno desplegado lo lleva el chart `mto-infra`
+(`deploy/README.md`, *El tema de login*). Un Keycloak sin el tema no falla: entra con el suyo de siempre y deja
+un ERROR en el log por cada pagina de login. Por eso lo comprueba el CI (`scripts/check_login_theme.py`).
+
 ### La proteccion de fuerza bruta
 
 `mto-realm.json` (y el local, igual) la lleva activa (`bruteForceProtected`): a los diez fallos seguidos
@@ -536,6 +554,17 @@ ni el SMTP de Mailpit; `--overrides` es lo que el entorno cambia (las URLs de `m
 el SMTP...), el mismo fichero con el que `deploy/keycloak/build_realm_import.py` monta el realm que aplica
 keycloak-config-cli. Es lo que hace el Job de comprobacion del chart `mto-realm` tras cada sincronizacion, y
 el CI lo prueba contra un segundo Keycloak limpio: monta el realm, lo aplica dos veces y lo comprueba.
+
+### Y que la pagina de login lleva su tema
+
+```bash
+python3 scripts/check_login_theme.py --kc-url http://localhost:8082
+```
+
+Pide la pagina de login del realm como la pide la SPA y comprueba que enlaza la hoja del tema `mto` y que
+Keycloak la sirve, con sus letras y sus imagenes, tal como esta en `keycloak/themes/mto`. El CI lo hace con
+el Keycloak del compose y con el limpio del realm desplegado, y con `--rendered` sobre el `mto-infra.yaml`
+de cada entorno renderizado (`deploy/README.md`, *El tema de login*).
 
 ### Y que el stack entero hace lo que se espera
 

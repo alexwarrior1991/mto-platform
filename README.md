@@ -563,7 +563,8 @@ python3 scripts/check_login_theme.py --kc-url http://localhost:8082
 
 Pide la pagina de login del realm como la pide la SPA y comprueba que enlaza la hoja del tema `mto` y que
 Keycloak la sirve, con sus letras y sus imagenes, tal como esta en `keycloak/themes/mto`. El CI lo hace con
-el Keycloak del compose y con el limpio del realm desplegado, y con `--rendered` sobre el `mto-infra.yaml`
+el Keycloak del compose y con el limpio del realm desplegado (con `--overrides deploy/keycloak/overrides.example.json`:
+la redireccion de `mto-frontend` es la del entorno), y con `--rendered` sobre el `mto-infra.yaml`
 de cada entorno renderizado (`deploy/README.md`, *El tema de login*).
 
 ### Y que el stack entero hace lo que se espera

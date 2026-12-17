@@ -253,7 +253,8 @@ jobs:
           python3 scripts/check_applied_realm.py --repos .. --no-dev-users \
             --overrides deploy/keycloak/overrides.example.json
           # keycloak-config-cli tambien deja el realm pidiendo el tema de login.
-          python3 scripts/check_login_theme.py --kc-url http://localhost:18082
+          python3 scripts/check_login_theme.py --kc-url http://localhost:18082 \
+            --overrides deploy/keycloak/overrides.example.json
 
       - name: Keycloak log
         if: failure()

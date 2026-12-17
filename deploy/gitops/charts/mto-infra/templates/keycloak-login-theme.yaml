@@ -1,0 +1,29 @@
+{{- if .Values.keycloak.loginTheme.enabled }}
+{{- $files := .Files.Glob (include "mto-infra.loginThemeGlob" .) }}
+{{- if not $files }}
+{{- fail "mto-infra: falta el tema de login (files/keycloak-theme-mto enlaza a keycloak/themes/mto)" }}
+{{- end }}
+# El tema de login 'mto' (loginTheme del realm), el de keycloak/themes/mto: el recurso Keycloak lo monta en
+# /opt/keycloak/themes/mto (keycloak.yaml). Los ficheros de texto van en data y las letras y el favicon, en binaryData.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Values.keycloak.name }}-login-theme
+  labels:
+    {{- include "mto-infra.labels" . | nindent 4 }}
+  annotations:
+    # Con el recurso Keycloak, que lo monta.
+    argocd.argoproj.io/sync-wave: "2"
+data:
+  {{- range $path, $_ := $files }}
+  {{- if not (regexMatch "\\.(woff2|ico)$" $path) }}
+  {{ include "mto-infra.loginThemeKey" $path }}: {{ $.Files.Get $path | toJson }}
+  {{- end }}
+  {{- end }}
+binaryData:
+  {{- range $path, $_ := $files }}
+  {{- if regexMatch "\\.(woff2|ico)$" $path }}
+  {{ include "mto-infra.loginThemeKey" $path }}: {{ $.Files.Get $path | b64enc }}
+  {{- end }}
+  {{- end }}
+{{- end }}

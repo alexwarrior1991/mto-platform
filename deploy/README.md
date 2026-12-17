@@ -161,6 +161,26 @@ promueve: llega vacia, y sin ella, o con una rama, el chart no renderiza (*Promo
 `mto-metrics-svc` (`keycloak/mto-metrics-cross-service.json`) es la cuenta con la que Prometheus raspa
 `/actuator/prometheus`: `ops-metrics` de los ocho API y sus ocho audiencias.
 
+## El tema de login
+
+El realm pide el tema de login `mto` (`keycloak/themes/mto`, el estilo de las dos aplicaciones; README de la
+raiz, *La pagina de login*), y el chart `mto-infra` se lo lleva a Keycloak: un ConfigMap
+(`templates/keycloak-login-theme.yaml`, los ficheros de texto en `data` y las letras y el favicon en
+`binaryData`) que el recurso `Keycloak` monta en `/opt/keycloak/themes/mto`. El chart lee el tema por un enlace
+simbolico, `charts/mto-infra/files/keycloak-theme-mto`, que apunta a `keycloak/themes/mto`: Helm lo sigue (y
+avisa, `found symbolic link`) y Argo CD lo admite porque no sale del repositorio. El tema es uno solo, el que
+monta el compose.
+
+El operador no tiene un campo para los temas: el montaje va en `spec.unsupported.podTemplate`, que el operador
+mezcla con el StatefulSet que genera. En RHBK ese campo no tiene soporte de Red Hat; la alternativa soportada
+es una imagen propia de Keycloak con el tema dentro (`keycloak.image`), que este repositorio no construye. El
+podTemplate lleva una anotacion con la huella del ConfigMap, para que un tema nuevo reinicie Keycloak (en
+produccion Keycloak guarda los temas en cache); si el operador no la pasara al StatefulSet, basta con reiniciar
+los pods de Keycloak tras sincronizar.
+
+`keycloak.loginTheme.enabled: false` lo quita (ni ConfigMap ni montaje). El realm sigue pidiendo el tema y
+Keycloak entra con el suyo de siempre, con un ERROR en el log por cada pagina de login.
+
 ## Varias replicas
 
 Lo que cada servicio necesita para correr con mas de una, y donde esta:
@@ -335,4 +355,6 @@ no se pudran; produccion, con `RENDER_IMAGE_TAG`: sin las
 etiquetas de sus imagenes, la revision de su realm y la version de Redis y de Python no renderiza, *Promover a
 produccion*). El job `realm` prueba el camino del realm contra
 un Keycloak limpio: `build_realm_import.py`, keycloak-config-cli dos veces y `check_applied_realm.py
---no-dev-users --overrides`.
+--no-dev-users --overrides`. Y `scripts/check_login_theme.py --rendered` mira en el `mto-infra.yaml` de cada
+entorno que el ConfigMap trae el tema de login entero, byte a byte, y que el recurso `Keycloak` monta cada
+fichero en su ruta.

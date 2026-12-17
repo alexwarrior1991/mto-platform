@@ -205,8 +205,12 @@ services:
     # password grant de mto-frontend abierto. mto-realm.json es la definicion de referencia para
     # entornos desplegados y no debe traer ni una cosa ni la otra. Los secretos fijos de desarrollo
     # no van en ninguna de las dos: los ponen los -dev.json de cada servicio (apply-partials.sh).
+    #
+    # El tema de login 'mto' (loginTheme del realm): el login con el estilo de las dos aplicaciones. start-dev no
+    # guarda los temas en cache, asi que un cambio en keycloak/themes/mto se ve al recargar la pagina.
     volumes:
       - ./keycloak/mto-realm-local.json:/opt/keycloak/data/import/mto-realm-local.json:ro
+      - ./keycloak/themes/mto:/opt/keycloak/themes/mto:ro
     ports:
       - "${KEYCLOAK_PORT:-8082}:8080"
       - "${KEYCLOAK_MANAGEMENT_PORT:-9000}:9000"

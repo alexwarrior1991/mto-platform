@@ -116,6 +116,10 @@ keycloak:
   adminSecret: mto-keycloak-admin
   # Conexiones de cada instancia a PostgreSQL (Keycloak abre hasta 100 por defecto).
   dbPoolMaxSize: 20
+  # El tema de login 'mto' (keycloak/themes/mto): un ConfigMap montado en el pod. Apagado, el realm sigue pidiendo
+  # el tema y Keycloak usa el suyo de siempre, con un ERROR en el log por cada pagina de login.
+  loginTheme:
+    enabled: true
   resources:
     requests:
       cpu: 500m

@@ -25,3 +25,18 @@ los demas entornos, la que se le de. Recibe (dict "image" ... "value" "redis.ima
 {{- end -}}
 {{- required (printf "%s es obligatorio" .value) $image -}}
 {{- end -}}
+
+{{/*
+El tema de login 'mto' (keycloak/themes/mto, enlazado en files/keycloak-theme-mto): sus ficheros, y la clave de
+cada uno en el ConfigMap (su ruta dentro del tema con '_' por '/': una clave no admite '/'). El ConfigMap y el
+volumen del recurso Keycloak recorren los mismos ficheros, en el mismo orden.
+*/}}
+{{- define "mto-infra.loginThemeGlob" -}}files/keycloak-theme-mto/**{{- end -}}
+
+{{- define "mto-infra.loginThemePath" -}}
+{{- trimPrefix "files/keycloak-theme-mto/" . -}}
+{{- end -}}
+
+{{- define "mto-infra.loginThemeKey" -}}
+{{- include "mto-infra.loginThemePath" . | replace "/" "_" -}}
+{{- end -}}

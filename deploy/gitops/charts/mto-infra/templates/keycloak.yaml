@@ -41,6 +41,32 @@ spec:
     enabled: false
   resources:
     {{- toYaml .Values.keycloak.resources | nindent 4 }}
+  {{- if .Values.keycloak.loginTheme.enabled }}
+  # El tema de login 'mto' (el ConfigMap de keycloak-login-theme.yaml) en /opt/keycloak/themes/mto, donde Keycloak
+  # busca los temas. El operador no tiene un campo para los temas: el podTemplate se mezcla con el StatefulSet que
+  # genera (en RHBK es un campo sin soporte de Red Hat; la alternativa es una imagen propia con el tema dentro). La
+  # anotacion cambia con el tema, para que un tema nuevo reinicie Keycloak: en produccion guarda los temas en cache.
+  unsupported:
+    podTemplate:
+      metadata:
+        annotations:
+          checksum/login-theme: {{ include (print $.Template.BasePath "/keycloak-login-theme.yaml") . | sha256sum }}
+      spec:
+        containers:
+          - volumeMounts:
+              - name: login-theme
+                mountPath: /opt/keycloak/themes/mto
+                readOnly: true
+        volumes:
+          - name: login-theme
+            configMap:
+              name: {{ .Values.keycloak.name }}-login-theme
+              items:
+                {{- range $path, $_ := .Files.Glob (include "mto-infra.loginThemeGlob" .) }}
+                - key: {{ include "mto-infra.loginThemeKey" $path }}
+                  path: {{ include "mto-infra.loginThemePath" $path }}
+                {{- end }}
+  {{- end }}
 {{- if .Values.keycloak.route.enabled }}
 ---
 apiVersion: route.openshift.io/v1

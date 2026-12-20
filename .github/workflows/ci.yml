@@ -193,14 +193,22 @@ jobs:
         working-directory: mto-platform
         run: python3 scripts/check_applied_realm.py --repos ..
 
+      # El realm pide el tema de login 'mto', y un Keycloak que no lo tiene no falla: entra con el suyo de siempre.
+      # Aqui se mira que el del compose lo monta y sirve su hoja, sus letras y sus imagenes tal como estan aqui.
+      - name: Check the login theme
+        working-directory: mto-platform
+        run: python3 scripts/check_login_theme.py --kc-url http://localhost:8082
+
       # El camino de un entorno desplegado (deploy/, el chart mto-realm): otro Keycloak, limpio, sin los
       # ficheros de desarrollo; el realm montado por build_realm_import.py con unos secretos y unas URLs de
       # prueba, aplicado por keycloak-config-cli como lo hace el Job, dos veces (la segunda no cambia nada), y
       # comprobado con check_applied_realm.py --no-dev-users --overrides, como el Job que va despues.
       - name: Start a clean Keycloak for the deployed realm
         run: |
+          # Con el tema de login montado, como lo monta el chart mto-infra en un entorno desplegado.
           docker run -d --name keycloak-deploy -p 18082:8080 \
             -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin \
+            -v "$GITHUB_WORKSPACE/mto-platform/keycloak/themes/mto:/opt/keycloak/themes/mto:ro" \
             quay.io/keycloak/keycloak:26.1 start-dev
           for _ in $(seq 1 90); do
             curl -sf http://localhost:18082/realms/master >/dev/null && exit 0
@@ -243,6 +251,9 @@ jobs:
           KC_BOOTSTRAP_ADMIN_PASSWORD: admin
         run: |
           python3 scripts/check_applied_realm.py --repos .. --no-dev-users \
+            --overrides deploy/keycloak/overrides.example.json
+          # keycloak-config-cli tambien deja el realm pidiendo el tema de login.
+          python3 scripts/check_login_theme.py --kc-url http://localhost:18082 \
             --overrides deploy/keycloak/overrides.example.json
 
       - name: Keycloak log
@@ -317,6 +328,11 @@ jobs:
             -schema-location 'deploy/gitops/schemas/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
             -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
             "$RUNNER_TEMP"/render/*/*.yaml
+
+      # El tema de login llega a Keycloak en un ConfigMap que el chart mto-infra lee por un enlace simbolico
+      # (files/keycloak-theme-mto): en cada entorno, entero, byte a byte, y montado cada fichero en su ruta.
+      - name: The login theme travels whole in every environment
+        run: python3 scripts/check_login_theme.py --rendered "$RUNNER_TEMP"/render/*/mto-infra.yaml
 
       # El entorno local es Kubernetes a secas (kind): nada de lo que solo existe en OpenShift, ni lo que
       # atienden operadores que alli no se instalan.

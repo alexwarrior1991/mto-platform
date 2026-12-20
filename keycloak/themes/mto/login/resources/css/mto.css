@@ -1,0 +1,281 @@
+/*
+ * El login con el estilo de las dos aplicaciones: verde y blanco, con JetBrains Mono. Va detras de la hoja de
+ * keycloak.v2 (theme.properties) y solo cambia el aspecto: las variables de PatternFly 5 (la letra, el verde, las
+ * esquinas), el fondo, la marca y la tarjeta. Los valores son los de mto-frontend (src/ui/brand.js y
+ * src/styles/app.css) y los de mto-backoffice (META-INF/resources/styles.css): un cambio alli se trae aqui.
+ */
+
+/*
+ * JetBrains Mono (OFL-1.1, fonts/jetbrains-mono/OFL.txt), servida por el propio Keycloak: el latin y el latin
+ * extendido de la fuente variable de @fontsource-variable/jetbrains-mono, los mismos ficheros que las aplicaciones.
+ */
+@font-face {
+    font-family: 'JetBrains Mono Variable';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 100 800;
+    src: url(../fonts/jetbrains-mono/jetbrains-mono-latin-wght-normal.woff2) format('woff2-variations');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F,
+        U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+    font-family: 'JetBrains Mono Variable';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 100 800;
+    src: url(../fonts/jetbrains-mono/jetbrains-mono-latin-ext-wght-normal.woff2) format('woff2-variations');
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F,
+        U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+:root {
+    /* La marca: la letra y el verde, de claro a oscuro. El 7 es el de los botones y los enlaces (4,97:1 sobre blanco). */
+    --mto-font: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --mto-green-0: #eaf7ef;
+    --mto-green-1: #d5efde;
+    --mto-green-7: #17804a;
+    --mto-green-8: #106b3d;
+    --mto-green-9: #0a5531;
+    --mto-header-bg: linear-gradient(100deg, #0a3d27 0%, #0d5534 55%, #13703f 100%);
+    --mto-header-accent: #4fd187;
+    --mto-page-bg: #f5f8f6;
+    --mto-line: #e1e9e4;
+    --mto-field-line: #c5d3ca;
+    /* Hasta donde llega la banda verde de arriba: la marca dentro y la tarjeta montada en su borde. */
+    --mto-band-height: 15rem;
+
+    /* PatternFly 5: la letra (tambien sus variantes variables), el verde y las esquinas. */
+    --pf-v5-global--FontFamily--text: var(--mto-font);
+    --pf-v5-global--FontFamily--text--vf: var(--mto-font);
+    --pf-v5-global--FontFamily--heading: var(--mto-font);
+    --pf-v5-global--FontFamily--heading--vf: var(--mto-font);
+    --pf-v5-global--FontFamily--monospace: var(--mto-font);
+    --pf-v5-global--FontFamily--monospace--vf: var(--mto-font);
+    --pf-v5-global--FontSize--md: 0.875rem;
+    --pf-v5-global--FontSize--sm: 0.8125rem;
+    --pf-v5-global--FontSize--xs: 0.75rem;
+    --pf-v5-global--primary-color--100: var(--mto-green-7);
+    --pf-v5-global--primary-color--200: var(--mto-green-8);
+    --pf-v5-global--primary-color--dark-100: var(--mto-green-7);
+    --pf-v5-global--active-color--100: var(--mto-green-7);
+    --pf-v5-global--link--Color: var(--mto-green-7);
+    --pf-v5-global--link--Color--hover: var(--mto-green-9);
+    --pf-v5-global--link--Color--dark: var(--mto-green-7);
+    --pf-v5-global--link--Color--dark--hover: var(--mto-green-9);
+    --pf-v5-global--BorderRadius--sm: 8px;
+}
+
+html.login-pf {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
+/*
+ * El fondo: la banda de la barra de las aplicaciones (el degradado verde con su raya verde clara) con una catenaria
+ * apenas marcada, que es su textura, y debajo el casi blanco de sus pantallas. Sustituye a la foto de keycloak.v2.
+ */
+.login-pf body {
+    background-color: var(--mto-page-bg);
+    background-image:
+        linear-gradient(var(--mto-header-accent), var(--mto-header-accent)),
+        url(../img/catenary.svg),
+        var(--mto-header-bg);
+    background-repeat: no-repeat, repeat-x, no-repeat;
+    background-position: 0 var(--mto-band-height), 0 calc(var(--mto-band-height) - 72px), 0 0;
+    background-size: 100% 3px, 240px 72px, 100% var(--mto-band-height);
+    background-attachment: scroll;
+}
+
+.pf-v5-c-login {
+    align-items: flex-start;
+    --pf-v5-c-login__header--xl--MarginTop: 2.5rem;
+    --pf-v5-c-login__header--MarginBottom: 1.75rem;
+    --pf-v5-c-login__header--xl--MarginBottom: 1.75rem;
+    --pf-v5-c-login__header--c-brand--MarginBottom: 0;
+    --pf-v5-c-login__header--c-brand--xl--MarginBottom: 0;
+}
+
+.pf-v5-c-login__container {
+    grid-template-columns: minmax(0, 28rem);
+}
+
+.pf-v5-c-login__header {
+    margin-block-start: 2.5rem;
+}
+
+/* La marca, como en la barra de las aplicaciones: el cuadro con la catenaria y el nombre del realm en blanco. */
+#kc-header-wrapper {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    font-family: var(--mto-font);
+    font-size: 1.5rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    line-height: 1.2;
+    color: #fff !important;
+}
+
+#kc-header-wrapper::before {
+    content: '';
+    flex: none;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.14) url(../img/mto-mark.svg) center / 70% no-repeat;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+}
+
+/* La tarjeta: blanca, con las esquinas y la sombra verdosa de las aplicaciones y la raya de la marca arriba. */
+.pf-v5-c-login__main {
+    border-radius: 12px;
+    overflow: hidden;
+    border-top: 4px solid var(--mto-green-7);
+    box-shadow: 0 18px 40px -12px rgba(10, 61, 39, 0.35), 0 2px 6px rgba(10, 61, 39, 0.08);
+}
+
+/* El titulo a todo lo ancho: keycloak.v2 reserva un 30 % para el selector de idioma, y aqui solo hay castellano. */
+.pf-v5-c-login div.pf-v5-c-login__main-header {
+    grid-template-columns: 1fr auto;
+    padding-block-start: 2rem;
+}
+
+#kc-page-title {
+    font-family: var(--mto-font);
+    font-size: 1.375rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--mto-green-9);
+}
+
+/* El hueco de las opciones (recordarme, la contrasena olvidada) cuando el realm no ofrece ninguna. */
+.pf-v5-c-form__group:not(:has(*)) {
+    display: none;
+}
+
+.pf-v5-c-form__label-text {
+    font-weight: 600;
+    color: #1d2b23;
+}
+
+/*
+ * Los campos: una caja con sus cuatro bordes y las esquinas redondeadas, en vez de la raya de abajo de PatternFly,
+ * y el anillo verde al enfocarlos.
+ */
+.pf-v5-c-form-control {
+    border-radius: 8px;
+    --pf-v5-c-form-control--PaddingTop: 0.5rem;
+    --pf-v5-c-form-control--PaddingBottom: 0.5rem;
+}
+
+.pf-v5-c-form-control::before {
+    border: 1px solid var(--mto-field-line);
+    border-radius: 8px;
+}
+
+.pf-v5-c-form-control::after {
+    border: 0;
+}
+
+.pf-v5-c-form-control:hover::before {
+    border-color: #9db6a6;
+}
+
+.pf-v5-c-form-control:focus-within::before {
+    border-color: var(--mto-green-7);
+    box-shadow: 0 0 0 3px rgba(23, 128, 74, 0.18);
+}
+
+/* El foco lo dice el anillo verde de la caja: sin el contorno del navegador encima. */
+.pf-v5-c-form-control > :is(input, select, textarea):focus {
+    outline: none;
+}
+
+.pf-v5-c-form-control.pf-m-error::before {
+    border-color: var(--pf-v5-global--danger-color--100);
+}
+
+/* La contrasena con su boton de ver: un solo campo con el boton pegado a la derecha. */
+.pf-v5-c-input-group > .pf-v5-c-input-group__item:not(:last-child) .pf-v5-c-form-control,
+.pf-v5-c-input-group > .pf-v5-c-input-group__item:not(:last-child) .pf-v5-c-form-control::before {
+    border-start-end-radius: 0;
+    border-end-end-radius: 0;
+}
+
+.pf-v5-c-input-group .pf-v5-c-button.pf-m-control {
+    border-start-end-radius: 8px;
+    border-end-end-radius: 8px;
+    --pf-v5-c-button--m-control--after--BorderTopColor: var(--mto-field-line);
+    --pf-v5-c-button--m-control--after--BorderRightColor: var(--mto-field-line);
+    --pf-v5-c-button--m-control--after--BorderBottomColor: var(--mto-field-line);
+    --pf-v5-c-button--m-control--after--BorderLeftColor: var(--mto-field-line);
+}
+
+.pf-v5-c-input-group .pf-v5-c-button.pf-m-control::after {
+    border-start-end-radius: 8px;
+    border-end-end-radius: 8px;
+}
+
+/* El anillo del foco rodea el campo y su boton, no solo el campo. */
+.pf-v5-c-input-group {
+    border-radius: 8px;
+}
+
+.pf-v5-c-input-group:has(.pf-v5-c-form-control:focus-within) {
+    box-shadow: 0 0 0 3px rgba(23, 128, 74, 0.18);
+}
+
+.pf-v5-c-input-group .pf-v5-c-form-control:focus-within::before {
+    box-shadow: none;
+}
+
+/* El boton principal, verde y en negrita, como los de las aplicaciones. */
+.pf-v5-c-button.pf-m-primary {
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    padding-block: 0.625rem;
+    box-shadow: 0 6px 14px -6px rgba(23, 128, 74, 0.55);
+}
+
+.pf-v5-c-button.pf-m-primary:hover,
+.pf-v5-c-button.pf-m-primary:focus {
+    --pf-v5-c-button--m-primary--BackgroundColor: var(--mto-green-8);
+}
+
+.pf-v5-c-button.pf-m-secondary {
+    --pf-v5-c-button--m-secondary--Color: var(--mto-green-7);
+    --pf-v5-c-button--m-secondary--hover--Color: var(--mto-green-9);
+    --pf-v5-c-button--m-secondary--focus--Color: var(--mto-green-9);
+    --pf-v5-c-button--after--BorderColor: var(--mto-green-7);
+}
+
+.pf-v5-c-check__input {
+    accent-color: var(--mto-green-7);
+}
+
+/* Los avisos con las esquinas de la tarjeta. */
+.pf-v5-c-alert {
+    border-radius: 8px;
+}
+
+.pf-v5-c-login__main-footer-band {
+    background: var(--mto-page-bg);
+    border-top: 1px solid var(--mto-line);
+}
+
+@media (max-width: 575px) {
+    :root {
+        --mto-band-height: 11rem;
+    }
+
+    .pf-v5-c-login__header {
+        margin-block-start: 1.5rem;
+    }
+
+    /* En el movil la tarjeta no llega al borde: se ven sus esquinas, como en las aplicaciones. */
+    .pf-v5-c-login__container {
+        padding-inline: 0.75rem;
+    }
+}

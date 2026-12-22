@@ -179,7 +179,7 @@ y el avance por actividad, via y paquete de ejecucion) tiene el perfil `producti
 el mismo Postgres; escucha en el 8091 y el gateway lo publica en `/api/production`. Lo que hay que
 construir le llega de `mto-configuration` (su cola `mto.production.master-data.queue`, atada a
 `mto.master-data.#`) y quien lo construye, de `mto-resources` (`mto.production.resources.queue`, atada
-a `mto.resources.team.*`); lo suyo sale por `mto.production.exchange`. Por eso se levanta con los
+a `mto.resources.team.*` y, para la flota de sus partes, a `mto.resources.vehicle.*`); lo suyo sale por `mto.production.exchange`. Por eso se levanta con los
 perfiles `configuration` y `resources`. Lo que ya existia en ellos se trae republicandolo alli (los
 perfiles, seccionadores y aisladores en Trabajos > Republicar; los equipos con
 `POST /actuator/republish` de `mto-resources`). Su cuenta de servicio, `mto-production-svc`, recibe

@@ -668,7 +668,7 @@ services:
   # Control de produccion de la obra: los partes diarios de los equipos de construccion y el avance por
   # actividad, via y paquete de ejecucion. No llama a nadie para saber que hay que construir ni quien lo
   # construye: los datos maestros de mto-configuration (mto.master-data.#) y los equipos de mto-resources
-  # (mto.resources.team.*) le llegan por RabbitMQ, cada cosa en su propia cola con su DLX y su DLQ, y
+  # (mto.resources.team.* y la flota, mto.resources.vehicle.*) le llegan por RabbitMQ, cada cosa en su propia cola con su DLX y su DLQ, y
   # publica lo suyo en mto.production.exchange. Sin depends_on de configuration ni de resources a
   # proposito: estan en otros perfiles. Lo que ya existia en ellos se trae republicandolo alli.
   #

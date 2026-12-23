@@ -14,7 +14,9 @@ Se ejecuta despues de keycloak/apply-partials.sh, contra el Keycloak del compose
 - que cada secreto de un fichero de desarrollo es el que tiene el cliente;
 - que las cuentas de servicio tienen los roles que apply-partials.sh les concede;
 - que los eventos del realm quedan como los declara mto-realm.json (events/config y la caducidad de
-  los de administracion), y el SMTP como el realm local: es lo que mto-notification lee.
+  los de administracion), y el SMTP como el realm local: es lo que mto-notification lee;
+- que cada usuario de desarrollo obtiene un token offline (scope offline_access), que es con lo que
+  entra mto-mobile: una importacion parcial no da a sus usuarios los roles por defecto del realm.
 
 En un entorno desplegado (OpenShift, deploy/), el realm se monta sin los ficheros de desarrollo y con
 las URLs publicas de ese entorno. Para eso:
@@ -85,6 +87,10 @@ ROLES_DE_SERVICIO = [
     *[("mto-metrics-svc", api, {"ops-metrics"}) for api in CLIENTES_API],
 ]
 
+# El cliente publico con el que se prueba la entrada de un usuario de desarrollo: en el realm local
+# admite el password grant.
+CLIENTE_DE_LOGIN = "mto-frontend"
+
 # Lo que apply-partials.sh manda a events/config, tal cual lo declara mto-realm.json.
 CAMPOS_DE_EVENTOS = (
     "eventsEnabled",
@@ -149,6 +155,23 @@ class Keycloak:
                 return json.load(respuesta)
         except urllib.error.HTTPError as error:
             raise SystemExit(f"{url} respondio {error.code}: {error.read().decode(errors='replace')}") from error
+
+    def token_de_usuario(self, client_id, usuario, contrasena, scope):
+        """El password grant de un usuario: None si Keycloak da el token; si no, lo que responde."""
+        cuerpo = urllib.parse.urlencode(
+            {"grant_type": "password", "client_id": client_id, "username": usuario, "password": contrasena, "scope": scope}
+        ).encode()
+        peticion = urllib.request.Request(f"{self.url}/realms/{self.realm}/protocol/openid-connect/token", data=cuerpo)
+        try:
+            with urllib.request.urlopen(peticion, timeout=30) as respuesta:
+                return None if "access_token" in json.load(respuesta) else "respuesta sin access_token"
+        except urllib.error.HTTPError as error:
+            texto = error.read().decode(errors="replace")
+            try:
+                datos = json.loads(texto)
+                return f"{datos.get('error')}: {datos.get('error_description')}"
+            except ValueError:
+                return f"{error.code}: {texto[:200]}"
 
     def get(self, ruta):
         return self._pedir(f"{self.url}/admin/realms/{self.realm}{ruta}", token=self.token)
@@ -263,6 +286,33 @@ def las_cuentas_de_servicio_tienen_sus_roles(keycloak, problemas):
             )
 
 
+def los_usuarios_de_desarrollo_obtienen_un_token_offline(keycloak, desarrollo, problemas):
+    """Cada usuario de desarrollo entra pidiendo offline_access, como lo pide mto-mobile.
+
+    Keycloak solo da un token offline a quien tiene el rol de realm offline_access, que llega con los
+    roles por defecto del realm (default-roles-mto). Un usuario creado por la consola o por mto-users
+    los recibe; uno traido por partialImport, no: lleva solo los realmRoles de su fichero, y la entrada
+    de mto-mobile acababa en 'not_allowed' sin que nada mas fallara, porque las aplicaciones web no
+    piden ese scope. apply-partials.sh se los asigna; aqui se entra de verdad con cada uno.
+    """
+    comprobados = 0
+    for ruta in desarrollo:
+        for usuario in leer(ruta).get("users") or []:
+            nombre = usuario.get("username")
+            contrasenas = [c.get("value") for c in usuario.get("credentials") or [] if c.get("type") == "password"]
+            if not nombre or not contrasenas or usuario.get("enabled") is False:
+                continue
+            comprobados += 1
+            fallo = keycloak.token_de_usuario(CLIENTE_DE_LOGIN, nombre, contrasenas[0], "openid offline_access")
+            if fallo:
+                problemas.error(
+                    "un usuario de desarrollo no obtiene un token offline",
+                    f"  '{nombre}' ({ruta.name}) con scope offline_access: {fallo}.\n"
+                    "  mto-mobile lo pide para trabajar sin cobertura; sin el no entra.",
+                )
+    return comprobados
+
+
 def los_eventos_del_realm_quedan_como_los_declara_el_base(keycloak, base, local, problemas):
     """Lo que mto-notification va a leer: events/config, la caducidad de los admin events y el SMTP.
 
@@ -343,11 +393,12 @@ def main():
     clientes = los_clientes_conservan_lo_que_declaran(keycloak, realm_de_partida, parciales, overrides, problemas)
     secretos = los_secretos_son_los_de_desarrollo(keycloak, desarrollo, problemas)
     las_cuentas_de_servicio_tienen_sus_roles(keycloak, problemas)
+    usuarios = los_usuarios_de_desarrollo_obtienen_un_token_offline(keycloak, desarrollo, problemas)
     los_eventos_del_realm_quedan_como_los_declara_el_base(keycloak, base, local, problemas)
 
     codigo = problemas.informe()
     if codigo == 0:
-        print(f"Realm ensamblado correcto: {clientes} clientes, {secretos} secretos y los eventos comprobados en Keycloak.")
+        print(f"Realm ensamblado correcto: {clientes} clientes, {secretos} secretos, {usuarios} usuarios de desarrollo y los eventos comprobados en Keycloak.")
     return codigo
 
 

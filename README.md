@@ -439,6 +439,12 @@ suplente puede necesitar el perfil sin cambiar de puesto.
 
 Los crea el paso 7. La contraseña de todos es `local`.
 
+Además de los perfiles de su fichero, cada uno lleva el rol por defecto del realm (`default-roles-mto`, con
+`offline_access`), como cualquier usuario creado por la consola o por `mto-users`: una importación parcial no
+lo añade sola, así que `apply-partials.sh` lo pone al importarlos. Sin él, quien pide el scope
+`offline_access` (`mto-mobile`, para trabajar sin cobertura) no entra: `not_allowed`. Las aplicaciones web no
+lo piden y no lo notan. `scripts/check_applied_realm.py` entra con cada usuario pidiendo ese scope.
+
 | usuario | perfil |
 |---|---|
 | `config.lector` / `.editor` / `.responsable` / `.auditor` / `.ops` | `mto-viewer` / `mto-editor` / `mto-admin` / `mto-auditor` / `mto-ops` |
@@ -539,8 +545,8 @@ Leer los ficheros no basta: lo que Keycloak hace con ellos solo se ve aplicandol
 secretos de desarrollo (arriba) no lo veia ninguna comprobacion estatica. `check_applied_realm.py`
 lee el realm ya ensamblado por la API de administracion y exige a cada cliente lo que declara su
 parcial (flags, URIs, atributos y audience mapper), a cada secreto de desarrollo que sea el que tiene
-su cliente, a cada cuenta de servicio los roles que le concede el guion, y a los eventos del realm
-y al SMTP que sean los que declaran los ficheros. El CI lo ejecuta tras levantar el Keycloak del
+su cliente, a cada cuenta de servicio los roles que le concede el guion, a cada usuario de desarrollo
+que obtenga un token offline, y a los eventos del realm y al SMTP que sean los que declaran los ficheros. El CI lo ejecuta tras levantar el Keycloak del
 compose y aplicar las parciales, en el mismo job.
 
 Un entorno desplegado no lleva los ficheros de desarrollo, y sus URLs son otras. Para el:

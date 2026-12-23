@@ -150,10 +150,20 @@ if [[ -z "$TOKEN" ]]; then
   exit 1
 fi
 
+# El rol por defecto del realm (default-roles-mto): el compuesto que Keycloak da a todo usuario que
+# crea el mismo, por la consola, por kcadm o por mto-users, y que trae offline_access. Se lee del
+# realm en vez de escribir su nombre: es de Keycloak, no de ningun fichero de aqui.
+rol_por_defecto_del_realm() {
+  curl -sS --fail-with-body "$KC_URL/admin/realms/$KC_REALM" \
+    -H "Authorization: Bearer $TOKEN" \
+    | python3 -c 'import json,sys; print((json.load(sys.stdin).get("defaultRole") or {}).get("name", ""), end="")'
+}
+
 # Aplica un fichero con partialImport. Con 'sin-secretos' deja fuera los clientes que solo traen
-# {clientId, secret}: de esos se encarga poner_secretos.
+# {clientId, secret}: de esos se encarga poner_secretos. Con un tercer argumento, ese rol de realm se
+# anade a los realmRoles de cada usuario del fichero (ver ROL_POR_DEFECTO, abajo).
 importar() {
-  local fichero="$1" modo="${2:-}" nombre cuerpo respuesta
+  local fichero="$1" modo="${2:-}" rol_de_usuarios="${3:-}" nombre cuerpo respuesta
   nombre="$(basename "$fichero")"
   echo "Aplicando $nombre"
 
@@ -170,9 +180,14 @@ if sys.argv[2] == "sin-secretos":
         d["clients"] = clientes
     else:
         d.pop("clients", None)
+if sys.argv[3]:
+    for usuario in d.get("users", []) or []:
+        roles = usuario.setdefault("realmRoles", [])
+        if sys.argv[3] not in roles:
+            roles.append(sys.argv[3])
 d["ifResourceExists"] = "OVERWRITE"
 json.dump(d, sys.stdout)
-' "$(ruta_nativa "$fichero")" "$modo")"
+' "$(ruta_nativa "$fichero")" "$modo" "$rol_de_usuarios")"
 
   respuesta="$(curl -sS --fail-with-body -X POST \
     "$KC_URL/admin/realms/$KC_REALM/partialImport" \
@@ -248,8 +263,26 @@ for c in json.load(open(sys.argv[1], encoding="utf-8")).get("clients", []) or []
   done <<< "$pares"
 }
 
+# Los usuarios de desarrollo llevan en su fichero solo sus perfiles, y partialImport no anade los
+# roles por defecto del realm: se quedaban sin offline_access, y quien pide ese scope (mto-mobile, para
+# trabajar sin cobertura) recibia 'not_allowed: Offline tokens not allowed for the user or client'.
+# Las aplicaciones web no lo piden, asi que nada mas fallaba. Se les anade aqui, al importarlos, en vez
+# de en los ocho ficheros: un usuario de desarrollo nuevo lo recibe sin que nadie se acuerde. Como la
+# importacion es OVERWRITE, cada pasada los deja igual. scripts/check_applied_realm.py entra con cada
+# uno pidiendo offline_access.
+ROL_POR_DEFECTO=""
+if [[ $CON_USUARIOS -eq 1 ]]; then
+  ROL_POR_DEFECTO="$(rol_por_defecto_del_realm)"
+  ROL_POR_DEFECTO="${ROL_POR_DEFECTO//$'\r'/}"
+  if [[ -z "$ROL_POR_DEFECTO" ]]; then
+    echo "El realm '$KC_REALM' no dice su rol por defecto; los usuarios de desarrollo se quedarian sin offline_access." >&2
+    exit 1
+  fi
+  echo "Los usuarios de desarrollo llevaran ademas el rol por defecto del realm, $ROL_POR_DEFECTO"
+fi
+
 for fichero in ${DESARROLLO[@]+"${DESARROLLO[@]}"}; do
-  importar "$fichero" sin-secretos
+  importar "$fichero" sin-secretos "$ROL_POR_DEFECTO"
   poner_secretos "$fichero"
 done
 

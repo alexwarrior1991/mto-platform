@@ -271,7 +271,7 @@ Esta es la parte que antes no tenia dueño. Ahora se ensambla en un orden fijo:
 
 | paso | fichero | repositorio | que aporta |
 |---|---|---|---|
-| 1 | `keycloak/mto-realm-local.json` | platform | crea el realm: ajustes, los eventos (abajo), `mto-frontend` (el cliente publico de la SPA: PKCE, con redirect, web origin y post-logout en `localhost:4200`, y el mapper `grupos`, que pone los grupos de la persona en el access token como `groups`, sin ruta: con el liga `mto-field` a cada tecnico con su equipo) y el perfil de usuario |
+| 1 | `keycloak/mto-realm-local.json` | platform | crea el realm: ajustes, los eventos (abajo), `mto-frontend` (el cliente publico de la SPA: PKCE, con redirect, web origin y post-logout en `localhost:4200`, y el mapper `grupos`, que pone los grupos de la persona en el access token como `groups`, sin ruta: con el liga `mto-field` a cada tecnico con su equipo), `mto-mobile` (el cliente publico de la app Android: PKCE, redireccion por esquema propio, `com.alejandro.mtomobile:/oauth2redirect`, que no cambia con el entorno, los mismos mappers, y `offline_access` para trabajar sin cobertura) y el perfil de usuario |
 | 1b | `mto-notification-partial-import.json` | notification | `mto-notification-api`, `mto-notification-svc`, sus permisos y los perfiles `mto-notification-*`. **La primera de las parciales**: los perfiles de los demas servicios nombraran `notification-inbox` (cada persona tiene su bandeja), y un compuesto solo puede nombrar roles de un cliente que ya exista |
 | 2 | `mto-configuration-partial-import.json` | configuration | `mto-configuration-api`, `mto-configuration-svc`, sus permisos y sus perfiles |
 | 3 | `mto-stock-partial-import.json` | stock | `mto-stock-api`, sus permisos y los perfiles `mto-warehouse-*` |

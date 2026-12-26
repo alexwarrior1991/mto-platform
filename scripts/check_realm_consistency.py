@@ -363,8 +363,8 @@ def todo_cliente_de_login_emite_audiencia_para_los_api(base, orden, problemas):
     todo cliente en el que el usuario tenga algun rol-, pero el explicito es la garantia: el
     resolutor se cae si se acota el scope del token o el full scope del cliente.
 
-    Vale para todo cliente con el que entra una persona (standardFlowEnabled): mto-frontend, que
-    vive en el base, y los que declare una parcial, como mto-backoffice. Los resource server y las
+    Vale para todo cliente con el que entra una persona (standardFlowEnabled): mto-frontend y
+    mto-mobile, que viven en el base, y los que declare una parcial, como mto-backoffice. Los resource server y las
     cuentas de servicio no entran aqui: no inician el flujo de codigo.
     """
     frontal = clientes_de(base).get("mto-frontend")
@@ -375,7 +375,11 @@ def todo_cliente_de_login_emite_audiencia_para_los_api(base, orden, problemas):
         )
         return
 
+    # mto-frontend y, con el, cualquier otro cliente de login del base (mto-mobile, la app Android).
     de_login = [("mto-realm.json", frontal)]
+    for cliente in clientes_de(base).values():
+        if cliente.get("standardFlowEnabled") and cliente["clientId"] != "mto-frontend":
+            de_login.append(("mto-realm.json", cliente))
     for nombre, doc in orden:
         for cliente in clientes_de(doc).values():
             if cliente.get("standardFlowEnabled") and cliente["clientId"] != "mto-frontend":

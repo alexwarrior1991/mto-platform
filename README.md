@@ -271,7 +271,7 @@ Esta es la parte que antes no tenia dueño. Ahora se ensambla en un orden fijo:
 
 | paso | fichero | repositorio | que aporta |
 |---|---|---|---|
-| 1 | `keycloak/mto-realm-local.json` | platform | crea el realm: ajustes, los eventos (abajo), `mto-frontend` (el cliente publico de la SPA: PKCE, con redirect, web origin y post-logout en `localhost:4200`, y el mapper `grupos`, que pone los grupos de la persona en el access token como `groups`, sin ruta: con el liga `mto-field` a cada tecnico con su equipo) y el perfil de usuario |
+| 1 | `keycloak/mto-realm-local.json` | platform | crea el realm: ajustes, los eventos (abajo), `mto-frontend` (el cliente publico de la SPA: PKCE, con redirect, web origin y post-logout en `localhost:4200`, y el mapper `grupos`, que pone los grupos de la persona en el access token como `groups`, sin ruta: con el liga `mto-field` a cada tecnico con su equipo), `mto-mobile` (el cliente publico de la app Android: PKCE, redireccion por esquema propio, `com.alejandro.mtomobile:/oauth2redirect`, que no cambia con el entorno, los mismos mappers, y `offline_access` para trabajar sin cobertura) y el perfil de usuario |
 | 1b | `mto-notification-partial-import.json` | notification | `mto-notification-api`, `mto-notification-svc`, sus permisos y los perfiles `mto-notification-*`. **La primera de las parciales**: los perfiles de los demas servicios nombraran `notification-inbox` (cada persona tiene su bandeja), y un compuesto solo puede nombrar roles de un cliente que ya exista |
 | 2 | `mto-configuration-partial-import.json` | configuration | `mto-configuration-api`, `mto-configuration-svc`, sus permisos y sus perfiles |
 | 3 | `mto-stock-partial-import.json` | stock | `mto-stock-api`, sus permisos y los perfiles `mto-warehouse-*` |
@@ -439,6 +439,12 @@ suplente puede necesitar el perfil sin cambiar de puesto.
 
 Los crea el paso 7. La contraseña de todos es `local`.
 
+Además de los perfiles de su fichero, cada uno lleva el rol por defecto del realm (`default-roles-mto`, con
+`offline_access`), como cualquier usuario creado por la consola o por `mto-users`: una importación parcial no
+lo añade sola, así que `apply-partials.sh` lo pone al importarlos. Sin él, quien pide el scope
+`offline_access` (`mto-mobile`, para trabajar sin cobertura) no entra: `not_allowed`. Las aplicaciones web no
+lo piden y no lo notan. `scripts/check_applied_realm.py` entra con cada usuario pidiendo ese scope.
+
 | usuario | perfil |
 |---|---|
 | `config.lector` / `.editor` / `.responsable` / `.auditor` / `.ops` | `mto-viewer` / `mto-editor` / `mto-admin` / `mto-auditor` / `mto-ops` |
@@ -539,8 +545,8 @@ Leer los ficheros no basta: lo que Keycloak hace con ellos solo se ve aplicandol
 secretos de desarrollo (arriba) no lo veia ninguna comprobacion estatica. `check_applied_realm.py`
 lee el realm ya ensamblado por la API de administracion y exige a cada cliente lo que declara su
 parcial (flags, URIs, atributos y audience mapper), a cada secreto de desarrollo que sea el que tiene
-su cliente, a cada cuenta de servicio los roles que le concede el guion, y a los eventos del realm
-y al SMTP que sean los que declaran los ficheros. El CI lo ejecuta tras levantar el Keycloak del
+su cliente, a cada cuenta de servicio los roles que le concede el guion, a cada usuario de desarrollo
+que obtenga un token offline, y a los eventos del realm y al SMTP que sean los que declaran los ficheros. El CI lo ejecuta tras levantar el Keycloak del
 compose y aplicar las parciales, en el mismo job.
 
 Un entorno desplegado no lleva los ficheros de desarrollo, y sus URLs son otras. Para el:

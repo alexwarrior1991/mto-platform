@@ -788,6 +788,10 @@ services:
       # 'Abrir en mto-frontend', en la barra, lleva a la misma pantalla en la SPA, tal como la ve el
       # navegador.
       MTO_FRONTEND_URL: ${MTO_FRONTEND_PUBLIC_URL:-http://localhost:4200}
+      # El fondo del mapa cartografico (Infraestructura > Mapa): las teselas las pide el navegador, no
+      # la aplicacion. Vacio en .env (MTO_MAP_TILES_URL=), el mapa se dibuja sin fondo.
+      MTO_MAP_TILES_URL: ${MTO_MAP_TILES_URL-https://tile.openstreetmap.org/{z}/{x}/{y}.png}
+      MTO_MAP_TILES_ATTRIBUTION: ${MTO_MAP_TILES_ATTRIBUTION-© OpenStreetMap contributors}
     # El 'iss' de los tokens es http://auth.mto.local:8082 y el navegador entra a Keycloak por ese
     # mismo nombre: la aplicacion tiene que resolverlo igual que el host.
     extra_hosts:
@@ -832,6 +836,10 @@ services:
       MTO_ENVIRONMENT: local
       # 'Abrir en el backoffice', en la barra, lleva a la misma pantalla en el backoffice.
       MTO_BACKOFFICE_URL: ${MTO_BACKOFFICE_PUBLIC_URL:-http://localhost:8085}
+      # El fondo del mapa cartografico, como en el backoffice: nginx admite ese host, y solo ese, en
+      # la CSP de las imagenes. Vacio, sin fondo.
+      MTO_MAP_TILES_URL: ${MTO_MAP_TILES_URL-https://tile.openstreetmap.org/{z}/{x}/{y}.png}
+      MTO_MAP_TILES_ATTRIBUTION: ${MTO_MAP_TILES_ATTRIBUTION-© OpenStreetMap contributors}
     ports:
       # 4200 no es libre: es el redirect URI del cliente mto-frontend en el realm. Ni a la vez que
       # 'npm run dev'.

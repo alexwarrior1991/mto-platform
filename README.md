@@ -94,6 +94,11 @@ cada una 'Abrir en ...' lleva a la misma pantalla en la otra (`MTO_BACKOFFICE_PU
 backoffice (`APP_NOTIFICATION_LINK_BASE_URL`); como las rutas son las mismas, valdrian igual hacia la
 SPA.
 
+Las dos tienen un mapa cartografico de la catenaria (Infraestructura > Mapa). Su fondo son teselas
+que pide el navegador de cada persona a `MTO_MAP_TILES_URL` (en `.env`; por defecto, OpenStreetMap,
+que vale con uso moderado), con la atribucion de `MTO_MAP_TILES_ATTRIBUTION`. Con la URL vacia el
+mapa se dibuja sin fondo. La SPA solo admite ese host en la CSP de sus imagenes.
+
 `mto-backoffice` tiene el perfil `backoffice` y necesita el gateway
 (`--profile backoffice --profile gateway`, o `all`). Su servicio lleva `build` ademas de `image`:
 hasta que la imagen exista en GHCR —la publica su CI al fusionar en `master`— compose la

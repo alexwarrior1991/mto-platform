@@ -10,6 +10,13 @@ global:
   keycloakUrl: http://auth.mto.local:8082
   frontendUrl: http://localhost:4200
   backofficeUrl: http://localhost:8085
+  # El fondo del mapa cartografico de las dos aplicaciones: una URL de teselas XYZ de un solo host, sin {s}, y
+  # su atribucion. Las pide el navegador de cada persona, no los pods. OpenStreetMap vale con uso moderado
+  # (https://operations.osmfoundation.org/policies/tiles/); para mas, un servidor de teselas propio. Con url
+  # vacia el mapa se dibuja sin fondo.
+  mapTiles:
+    url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+    attribution: "© OpenStreetMap contributors"
   # No hay proxy delante del gateway: el cliente es quien abre la conexion.
   gatewayTrustedProxies: ""
   tracing:

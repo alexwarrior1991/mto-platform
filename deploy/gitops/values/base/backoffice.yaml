@@ -7,6 +7,9 @@ env:
   KEYCLOAK_CLIENT_ID: mto-backoffice
   MTO_GATEWAY_URL: http://mto-gateway:8080
   MTO_FRONTEND_URL: "{{ .Values.global.frontendUrl }}"
+  # El fondo del mapa cartografico (global.mapTiles): las teselas las pide el navegador. Vacio, sin fondo.
+  MTO_MAP_TILES_URL: "{{ .Values.global.mapTiles.url }}"
+  MTO_MAP_TILES_ATTRIBUTION: "{{ .Values.global.mapTiles.attribution }}"
   # Detras del router: el redirect URI del login se construye con {baseUrl}, y sin esto saldria en http.
   SERVER_FORWARDHEADERSSTRATEGY: native
 

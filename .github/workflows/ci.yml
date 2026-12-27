@@ -469,12 +469,17 @@ jobs:
 
       # redhat.openshift es la coleccion certificada de Red Hat y su version 4 esta en Automation Hub, que pide
       # un token; Galaxy no la tiene como estable. Es community.okd con otro nombre (el mismo openshift_auth), asi
-      # que el playbook se comprueba con community.okd de Galaxy instalada como redhat.openshift.
+      # que el playbook se comprueba con community.okd instalada como redhat.openshift.
+      # Las dos colecciones se bajan de su repositorio de GitHub, por etiqueta, y no de Galaxy: galaxy.ansible.com
+      # contesto 503 a este job durante horas y el playbook se quedaba sin comprobar. Son las versiones que
+      # instalaba Galaxy; subirlas es cambiar la etiqueta.
       - name: Install Ansible
         working-directory: deploy/ansible
         run: |
           pip install -r requirements.txt ansible-lint
-          ansible-galaxy collection install kubernetes.core community.okd -p collections
+          ansible-galaxy collection install -p collections \
+            "git+https://github.com/ansible-collections/kubernetes.core.git,7.0.0" \
+            "git+https://github.com/openshift/community.okd.git,6.0.0"
           mkdir -p collections/ansible_collections/redhat
           ln -s ../community/okd collections/ansible_collections/redhat/openshift
 

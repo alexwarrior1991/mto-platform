@@ -845,6 +845,25 @@ services:
       # 'npm run dev'.
       - "${MTO_FRONTEND_PORT:-4200}:8080"
 
+  # El servidor de teselas propio: el fondo del mapa cartografico de las dos aplicaciones sin depender de
+  # OpenStreetMap ni de un proveedor (sin clave, sin tope de uso, sin Internet). Sirve como imagenes el mapa
+  # que genera scripts/map-tiles.sh en tiles/data/mto.mbtiles, con el estilo que trae la imagen.
+  #
+  # Perfil propio, 'map', y no 'all': sin ese fichero no arranca, y el mapa de las zonas no viene en el
+  # repositorio (se genera una vez, README). El navegador le pide las teselas directamente, asi que su URL
+  # es la del host: MTO_MAP_TILES_URL=http://localhost:8092/styles/basic-preview/{z}/{x}/{y}.png en .env.
+  tiles:
+    image: maptiler/tileserver-gl:${TILESERVER_GL_TAG:-v5.8.0}
+    container_name: mto-tiles
+    profiles: [map]
+    restart: unless-stopped
+    command: ["--file", "/data/mto.mbtiles"]
+    volumes:
+      # Solo lectura: el servidor no escribe nada, y el mapa lo cambia el script.
+      - ./tiles/data:/data:ro
+    ports:
+      - "${MTO_TILES_PORT:-8092}:8080"
+
 volumes:
   postgres_data:
   redis_data:

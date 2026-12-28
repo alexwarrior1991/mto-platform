@@ -99,6 +99,47 @@ que pide el navegador de cada persona a `MTO_MAP_TILES_URL` (en `.env`; por defe
 que vale con uso moderado), con la atribucion de `MTO_MAP_TILES_ATTRIBUTION`. Con la URL vacia el
 mapa se dibuja sin fondo. La SPA solo admite ese host en la CSP de sus imagenes.
 
+### El servidor de teselas propio
+
+Los servidores publicos de OpenStreetMap valen para probar: su politica no admite un uso intenso y
+bloquean sin avisar. Para no depender de ellos ni de un proveedor de pago, el compose trae un servidor
+de teselas propio, el servicio `tiles` (perfil `map`): [tileserver-gl](https://github.com/maptiler/tileserver-gl),
+que sirve como imagenes un mapa guardado en un fichero local, `tiles/data/mto.mbtiles`. Sin clave, sin
+tope de uso y sin Internet una vez generado.
+
+El fichero no viene en el repositorio: se genera una vez (y cuando se quiera el mapa al dia) con los datos
+de OpenStreetMap de las zonas de la obra, que baja de [Geofabrik](https://download.geofabrik.de/):
+
+```bash
+scripts/map-tiles.sh europe/portugal asia/israel-and-palestine
+docker compose --profile map up -d tiles
+```
+
+y en `.env`:
+
+```bash
+MTO_MAP_TILES_URL=http://localhost:8092/styles/basic-preview/{z}/{x}/{y}.png
+MTO_MAP_TILES_ATTRIBUTION="© OpenMapTiles © OpenStreetMap contributors"
+```
+
+Despues, `docker compose --profile all up -d` para que las dos aplicaciones lean la URL nueva. El mapa
+se ve tambien solo en `http://localhost:8092`.
+
+- Cada zona es la ruta de su extracto en Geofabrik, sin `-latest.osm.pbf`. Con varias, el script las
+  funde en un solo fichero (el servidor sirve un mapa) y limita el mapa al recuadro que las contiene.
+- Lo genera [planetiler](https://github.com/onthegomap/planetiler) dentro de Docker: no hace falta Java.
+  La primera vez baja ademas las costas y los datos de poco zoom (cerca de 1 GB), que se quedan en
+  `tiles/data/sources`. Portugal e Israel juntos son minutos y unos GB de disco; `tiles/data` esta fuera
+  de git.
+- `--refresh` vuelve a bajar los extractos. El servidor lee el fichero al arrancar: tras regenerarlo,
+  `docker compose --profile map restart tiles`.
+- La atribucion es obligatoria: los datos son de OpenStreetMap (ODbL) y el esquema, de OpenMapTiles.
+- El puerto es `MTO_TILES_PORT` (8092). La URL es la que ve el navegador, no la de la red de compose.
+
+El job `tiles` del CI lo prueba de punta a punta con dos zonas pequenas (genera el mapa, levanta el
+servicio y pide una tesela de cada una), cuando cambia algo de esto y en la pasada semanal. En OpenShift
+todavia no esta: `global.mapTiles.url` sigue apuntando a donde se le diga.
+
 `mto-backoffice` tiene el perfil `backoffice` y necesita el gateway
 (`--profile backoffice --profile gateway`, o `all`). Su servicio lleva `build` ademas de `image`:
 hasta que la imagen exista en GHCR —la publica su CI al fusionar en `master`— compose la

@@ -170,6 +170,7 @@ jobs:
         run: |
           bash -n keycloak/apply-partials.sh
           bash -n scripts/e2e.sh
+          bash -n scripts/map-tiles.sh
           bash -n deploy/gitops/scripts/render.sh
           for script in deploy/local/*.sh deploy/crc/*.sh; do bash -n "$script"; done
           sudo apt-get install -y --no-install-recommends shellcheck >/dev/null 2>&1 || true
@@ -491,6 +492,89 @@ jobs:
           ansible-playbook -i inventories/prod site.yml --syntax-check
           ansible-playbook -i inventories/crc site.yml --syntax-check
           ansible-lint --offline site.yml roles
+
+  # El servidor de teselas propio (el servicio 'tiles', perfil 'map'), de punta a punta: scripts/map-tiles.sh
+  # genera el mapa de dos zonas pequenas (dos, para pasar por la fusion y por el recuadro), compose levanta el
+  # servicio y se le pide una tesela de cada zona, como la pediria el mapa de las aplicaciones. Baja cerca de
+  # 1 GB de datos de terceros, asi que solo corre cuando cambia algo suyo, a mano y en la pasada semanal: no
+  # se le hace depender a cada PR de que esos servidores contesten.
+  tiles:
+    name: Servidor de teselas propio
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out mto-platform
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Decide whether it runs
+        id: gate
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          run=true
+          if [ "$EVENT" = pull_request ] || [ "$EVENT" = push ]; then
+            # Sin base con la que comparar (la primera subida de una rama), corre.
+            if git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+              changed=$(git diff --name-only "$BASE" HEAD)
+              if ! grep -qE '^(scripts/map-tiles\.sh|compose\.yaml|\.env\.example|\.github/workflows/ci\.yml)$' <<<"$changed"; then
+                run=false
+              fi
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "Corre: $run"
+
+      - name: Generate the map of two small areas
+        if: steps.gate.outputs.run == 'true'
+        run: scripts/map-tiles.sh europe/monaco europe/liechtenstein
+
+      - name: Start the tile server
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          cp .env.example .env
+          docker compose --profile map up -d tiles
+          for i in $(seq 1 30); do
+            curl -fsS -o /dev/null http://localhost:8092/health && exit 0
+            sleep 2
+          done
+          echo "El servidor de teselas no arranca"; exit 1
+
+      # La URL que se pone en MTO_MAP_TILES_URL: el estilo que documenta el README existe, y devuelve una imagen
+      # de cada zona. Que la imagen exista no dice que tenga mapa (el mar tambien es una imagen): la tesela de
+      # datos de ese mismo sitio tiene que traer algo, en las dos zonas, o la fusion perdio una.
+      - name: Ask for a tile of each area
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          set -euo pipefail
+          curl -fsS http://localhost:8092/styles.json | tee styles.json; echo
+          python3 -c "import json; ids=[s['id'] for s in json.load(open('styles.json'))]; assert 'basic-preview' in ids, ids"
+          tile() { python3 -c "
+          import math, sys
+          lon, lat, z = float(sys.argv[1]), float(sys.argv[2]), 14
+          n = 2 ** z
+          x = int((lon + 180) / 360 * n)
+          y = int((1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n)
+          print(f'{z}/{x}/{y}')" "$1" "$2"; }
+          for place in "Monaco 7.4246 43.7384" "Vaduz 9.5209 47.1410"; do
+            set -- $place
+            t=$(tile "$2" "$3")
+            type=$(curl -fsS -o tile.png -w '%{content_type}' "http://localhost:8092/styles/basic-preview/$t.png")
+            size=$(stat -c %s tile.png)
+            code=$(curl -sS -o tile.pbf -w '%{http_code}' "http://localhost:8092/data/v3/$t.pbf")
+            data=$(stat -c %s tile.pbf)
+            echo "$1: tesela $t, imagen $type de $size bytes, datos $code de $data bytes"
+            [ "$type" = image/png ] || { echo "No es una imagen PNG"; exit 1; }
+            [ "$size" -gt 2000 ] || { echo "La imagen esta vacia"; exit 1; }
+            [ "$code" = 200 ] && [ "$data" -gt 1000 ] || { echo "El mapa no tiene datos de $1"; exit 1; }
+          done
+
+      - name: Tile server log
+        if: failure()
+        run: docker compose --profile map logs tiles | tail -n 80 || true
 
   # Las pruebas de punta a punta de mto-frontend (e2e/) contra la plataforma entera, con los dos
   # frontales: lo que se ve en una pantalla de verdad, el SSO compartido y el enlace entre las dos

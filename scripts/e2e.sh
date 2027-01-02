@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Las pruebas de punta a punta de mto-frontend (e2e/, Playwright) contra la plataforma entera: los
-# siete servicios, el gateway, los dos frontales y la infraestructura, levantados aqui con este
+# servicios, el gateway, los dos frontales y la infraestructura, levantados aqui con este
 # compose y con el realm ensamblado. Es lo que corre el job «e2e» del CI de mto-platform,
 # mto-frontend y mto-backoffice; tambien vale en local, con Docker, Node 22 y la plataforma parada
 # (la levanta el script, con las imagenes de cada commit).
@@ -42,7 +42,7 @@ OUTPUT="${E2E_OUTPUT:-$PLATAFORMA/e2e-output}"
 OWNER=alexwarrior1991
 # Las aplicaciones de la plataforma: el sufijo del repositorio, el del servicio de compose y el de
 # su imagen (mto-<app>).
-APPS=(configuration stock maintenance users notification field resources production gateway backoffice frontend)
+APPS=(configuration stock maintenance users notification field resources production files gateway backoffice frontend)
 INFRA=(postgres redis rabbitmq keycloak jaeger mailpit)
 
 # Un bloque del log: plegado en el de GitHub Actions y con su cabecera en local. Lo de dentro son
@@ -193,6 +193,8 @@ SONDAS=(
   "mto-field http://localhost:${MTO_FIELD_PORT:-8087}/actuator/health"
   "mto-resources http://localhost:${MTO_RESOURCES_PORT:-8089}/actuator/health"
   "mto-production http://localhost:${MTO_PRODUCTION_PORT:-8091}/actuator/health"
+  # Quarkus, sin Actuator: su sonda de disponibilidad.
+  "mto-files http://localhost:${MTO_FILES_PORT:-8093}/q/health/ready"
   "mto-gateway http://localhost:${MTO_GATEWAY_PORT:-8090}/actuator/health"
   "mto-backoffice http://localhost:${MTO_BACKOFFICE_PORT:-8085}/actuator/health"
   "mto-frontend http://localhost:${MTO_FRONTEND_PORT:-4200}/healthz"

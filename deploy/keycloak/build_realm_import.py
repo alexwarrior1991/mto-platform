@@ -143,7 +143,7 @@ def montar(raiz, overrides, entorno):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--repos", type=Path, default=Path(__file__).resolve().parent.parent.parent.parent,
-                        help="Directorio que contiene los diez repositorios como hermanos.")
+                        help="Directorio que contiene los once repositorios como hermanos.")
     parser.add_argument("--overrides", type=Path, help="Lo que el entorno cambia: {\"clients\": {...}, \"realm\": {...}}.")
     parser.add_argument("--output", type=Path, required=True, help="Fichero JSON que aplicara keycloak-config-cli.")
     args = parser.parse_args()

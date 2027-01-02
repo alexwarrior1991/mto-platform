@@ -14,6 +14,7 @@
 #   docker compose --profile maintenance --profile field up -d     # la consola en directo del bloqueo de via (gRPC) y el mantenimiento al que llama
 #   docker compose --profile resources --profile maintenance up -d # personal, organizacion y flota, y el mantenimiento que los usa
 #   docker compose --profile production --profile configuration --profile resources up -d # el control de produccion de la obra y de quien recibe sus datos
+#   docker compose --profile files --profile maintenance up -d     # los ficheros (con su S3 local) y el mantenimiento al que preguntan
 #
 # El caso habitual de desarrollo es levantar todo, parar el servicio que se va a tocar y
 # arrancarlo desde el IDE contra esta misma infraestructura. Por eso Keycloak y el colector OTLP
@@ -108,6 +109,9 @@ services:
       MTO_PRODUCTION_DB: ${MTO_PRODUCTION_DB:-mto_production}
       MTO_PRODUCTION_USER: ${MTO_PRODUCTION_USER:-mto_production_user}
       MTO_PRODUCTION_PASSWORD: ${MTO_PRODUCTION_PASSWORD:?falta en .env, copiese .env.example}
+      MTO_FILES_DB: ${MTO_FILES_DB:-mto_files}
+      MTO_FILES_USER: ${MTO_FILES_USER:-mto_files_user}
+      MTO_FILES_PASSWORD: ${MTO_FILES_PASSWORD:?falta en .env, copiese .env.example}
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
@@ -723,6 +727,111 @@ services:
       rabbitmq: {condition: service_healthy}
       keycloak: {condition: service_healthy}
 
+  # El almacenamiento S3 de mto-files en local: SeaweedFS (Apache-2.0), con master, volumen, filer y la
+  # pasarela S3 en un solo proceso ('server -s3'). En lo desplegado es Cloudflare R2; aqui las fotos no
+  # salen de la maquina. Lleva volumen: lo subido sobrevive a un reinicio (con LocalStack gratuito no).
+  #
+  # Sin puertos publicados a proposito: nadie habla con el salvo mto-files, por la red de compose
+  # (http://files-s3:8333, con path-style). Las credenciales son las de .env: con AWS_ACCESS_KEY_ID y
+  # AWS_SECRET_ACCESS_KEY, y sin fichero de identidades, SeaweedFS crea un unico usuario administrador con
+  # ellas y rechaza lo anonimo. Perfil de mto-files, no infraestructura de todos: solo la usa el.
+  files-s3:
+    # Version fija: 'latest' cambia de formato de disco entre versiones mayores.
+    image: chrislusf/seaweedfs:${SEAWEEDFS_TAG:-4.05}
+    container_name: mto-files-s3
+    profiles: [all, files]
+    restart: unless-stopped
+    # -ip con el nombre del servicio: es la direccion con la que el volumen se anuncia al master y la que
+    # reciben el filer y 'weed shell' (files-s3-bucket) para hablar con el.
+    command: ["server", "-s3", "-dir=/data", "-ip=files-s3", "-ip.bind=0.0.0.0", "-master.volumeSizeLimitMB=1024", "-volume.max=0"]
+    environment:
+      AWS_ACCESS_KEY_ID: ${MTO_FILES_S3_ACCESS_KEY_ID:?falta en .env, copiese .env.example}
+      AWS_SECRET_ACCESS_KEY: ${MTO_FILES_S3_SECRET_ACCESS_KEY:?falta en .env, copiese .env.example}
+    volumes:
+      - files_s3_data:/data
+    healthcheck:
+      # La pasarela S3 contesta su estado sin credenciales; arranca la ultima, detras del filer.
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8333/status"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  # Crea el bucket de mto-files si no existe, y termina. Una sola vez por 'up': mto-files espera a que
+  # acabe bien (service_completed_successfully). Con la misma imagen, por la consola de administracion de
+  # SeaweedFS (gRPC hacia el master), sin cliente S3 ni credenciales.
+  files-s3-bucket:
+    image: chrislusf/seaweedfs:${SEAWEEDFS_TAG:-4.05}
+    container_name: mto-files-s3-bucket
+    profiles: [all, files]
+    restart: "no"
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        existe() {
+          echo "s3.bucket.list" | weed shell -master=files-s3:9333 2>/dev/null | grep -Eq "[[:space:]]$$BUCKET[[:space:]]"
+        }
+        if existe; then
+          echo "El bucket $$BUCKET ya existe"
+        else
+          echo "s3.bucket.create -name $$BUCKET" | weed shell -master=files-s3:9333
+          existe
+          echo "Creado el bucket $$BUCKET"
+        fi
+    environment:
+      BUCKET: ${MTO_FILES_BUCKET:-mto-files}
+    depends_on:
+      files-s3: {condition: service_healthy}
+
+  # Los ficheros de los modulos (hoy, las fotos de los defectos de mantenimiento). Es el unico servicio en
+  # Quarkus: no lleva SPRING_*, ni Actuator (su salud es /q/health/ready y sus metricas /q/metrics), ni
+  # RabbitMQ, ni cuenta de servicio. Guarda los datos de cada fichero en su base y los bytes en el S3 de
+  # arriba, y antes de guardar uno pregunta a su modulo si el elemento existe, con el token de la persona:
+  # por eso conoce a mto-maintenance. Sin depends_on de maintenance a proposito: esta en otro perfil, y sin
+  # el lo subido se sigue viendo (solo subir dice que no puede).
+  #
+  # Lleva 'build' ademas de 'image', como production: su CI publica la imagen en GHCR al fusionar en
+  # master; compose solo la construye desde el checkout hermano (../mto-files) si no existe todavia.
+  files:
+    image: ghcr.io/alexwarrior1991/mto-files:${MTO_FILES_TAG:-latest}
+    build:
+      context: ../mto-files
+    container_name: mto-files
+    profiles: [all, files]
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8080
+      DATABASE_URL: jdbc:postgresql://postgres:5432/${MTO_FILES_DB:-mto_files}
+      DATABASE_USERNAME: ${MTO_FILES_USER:-mto_files_user}
+      DATABASE_PASSWORD: ${MTO_FILES_PASSWORD:?falta en .env, copiese .env.example}
+      KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://auth.mto.local:8082/realms/mto}
+      S3_ENDPOINT: ${MTO_FILES_S3_ENDPOINT:-http://files-s3:8333}
+      S3_REGION: ${MTO_FILES_S3_REGION:-auto}
+      S3_ACCESS_KEY_ID: ${MTO_FILES_S3_ACCESS_KEY_ID:?falta en .env, copiese .env.example}
+      S3_SECRET_ACCESS_KEY: ${MTO_FILES_S3_SECRET_ACCESS_KEY:?falta en .env, copiese .env.example}
+      MTO_FILES_BUCKET: ${MTO_FILES_BUCKET:-mto-files}
+      MTO_FILES_QUOTA_BYTES: ${MTO_FILES_QUOTA_BYTES:-9000000000}
+      # mto-maintenance por nombre de servicio: los dos corren en esta red. Si se arranca desde el IDE,
+      # apuntese al host (MTO_MAINTENANCE_URL=http://host.docker.internal:8083 en .env).
+      MTO_MAINTENANCE_URL: ${MTO_MAINTENANCE_URL:-http://maintenance:8080}
+      OTEL_SDK_DISABLED: ${MTO_FILES_OTEL_SDK_DISABLED:-true}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+      - "auth.mto.local:host-gateway"
+      - "otel.mto.local:host-gateway"
+    ports:
+      - "${MTO_FILES_PORT:-8093}:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8080/q/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    depends_on:
+      postgres: {condition: service_healthy}
+      keycloak: {condition: service_healthy}
+      files-s3-bucket: {condition: service_completed_successfully}
+
   # El borde: aqui nace la traza distribuida y aqui se autentica. No persiste nada, asi que no
   # depende de la infraestructura de datos.
   #
@@ -744,12 +853,13 @@ services:
       MTO_NOTIFICATION_URL: ${MTO_NOTIFICATION_URL:-http://notification:8080}
       MTO_RESOURCES_URL: ${MTO_RESOURCES_URL:-http://resources:8080}
       MTO_PRODUCTION_URL: ${MTO_PRODUCTION_URL:-http://production:8080}
+      MTO_FILES_URL: ${MTO_FILES_URL:-http://files:8080}
       KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://auth.mto.local:8082/realms/mto}
       OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-http://otel.mto.local:4318/v1/traces}
       APP_CORS_ALLOWED_ORIGINS: ${APP_CORS_ALLOWED_ORIGINS:-http://localhost:4200,http://localhost:5173}
     # host.docker.internal no existe en Linux salvo que se declare; hace falta si se apunta
     # MTO_CONFIGURATION_URL, MTO_STOCK_URL, MTO_MAINTENANCE_URL, MTO_USERS_URL, MTO_NOTIFICATION_URL,
-    # MTO_RESOURCES_URL o MTO_PRODUCTION_URL a un servicio arrancado desde el IDE.
+    # MTO_RESOURCES_URL, MTO_PRODUCTION_URL o MTO_FILES_URL a un servicio arrancado desde el IDE.
     extra_hosts:
       - "host.docker.internal:host-gateway"
       - "auth.mto.local:host-gateway"
@@ -868,3 +978,4 @@ volumes:
   postgres_data:
   redis_data:
   rabbitmq_data:
+  files_s3_data:

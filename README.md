@@ -2,8 +2,8 @@
 
 Entorno de **desarrollo local** del dominio MTO: una sola infraestructura compartida por
 `mto-configuration`, `mto-stock`, `mto-maintenance`, `mto-users`, `mto-notification`, `mto-field`,
-`mto-resources`, `mto-production`, `mto-gateway`, `mto-backoffice` y `mto-frontend`, y el realm de
-Keycloak que los once usan.
+`mto-resources`, `mto-production`, `mto-files`, `mto-gateway`, `mto-backoffice` y `mto-frontend`, y el realm de
+Keycloak que los doce usan.
 
 Los entornos desplegados no salen de aqui sino de `deploy/`: OpenShift con varias replicas, preparado con
 Ansible y desplegado con Argo CD a partir de los mismos ficheros del realm (abajo, «Desplegar en
@@ -23,8 +23,8 @@ Cada repositorio traia su propio stack completo, y eso provocaba tres problemas 
   fallaba**: ni un error, ni un aviso.
 - **Los stacks chocaban de puertos** en 5432, 5672, 15672, 8082, 9000, 16686 y 4318.
 
-Aqui hay un solo Postgres con las siete bases (las de `mto-configuration`, `mto-stock`,
-`mto-maintenance`, `mto-notification`, `mto-field`, `mto-resources` y `mto-production`), un solo Redis, **un solo broker**, un solo Keycloak,
+Aqui hay un solo Postgres con las ocho bases (las de `mto-configuration`, `mto-stock`,
+`mto-maintenance`, `mto-notification`, `mto-field`, `mto-resources`, `mto-production` y `mto-files`), un solo Redis, **un solo broker**, un solo Keycloak,
 un solo colector de trazas y un solo buzon de correo (Mailpit) al que va todo lo que se manda en
 local.
 
@@ -37,7 +37,7 @@ tokens es esa URL y tiene que resolverse igual desde dentro de compose y desde e
 127.0.0.1  auth.mto.local  otel.mto.local
 ```
 
-Los once repositorios tienen que estar como hermanos en el mismo directorio: el script de
+Los doce repositorios tienen que estar como hermanos en el mismo directorio: el script de
 ensamblado del realm lee la importacion parcial de cada servicio desde su propio repositorio, y
 compose construye desde el checkout hermano las imagenes que aun no estan en GHCR.
 
@@ -52,6 +52,7 @@ mto/
 ├── mto-field/
 ├── mto-resources/
 ├── mto-production/
+├── mto-files/
 ├── mto-gateway/
 ├── mto-backoffice/
 └── mto-frontend/
@@ -72,7 +73,7 @@ docker compose --profile all up -d                              # todo
 docker compose up -d                                            # solo infraestructura
 docker compose --profile stock up -d                            # infraestructura + mto-stock
 docker compose --profile stock --profile maintenance up -d      # mto-maintenance y el stock al que llama
-docker compose --profile configuration --profile gateway up -d  # dos de las once aplicaciones
+docker compose --profile configuration --profile gateway up -d  # dos de las doce aplicaciones
 docker compose --profile users --profile gateway up -d          # administracion de usuarios detras del gateway
 docker compose --profile backoffice --profile gateway up -d     # el backoffice y el gateway al que llama
 docker compose --profile frontend --profile gateway up -d       # la SPA y el gateway al que llama
@@ -232,6 +233,25 @@ perfiles, seccionadores y aisladores en Trabajos > Republicar; los equipos con
 `stock-read` y `stock-write` en el paso 8, para la salida del material de un parte. Lleva `build`
 ademas de `image`, como `mto-resources`.
 
+`mto-files` (los ficheros de los modulos; hoy, las fotos de los defectos de mantenimiento) tiene el perfil
+`files` y su propia base en el mismo Postgres; escucha en el 8093 y el gateway lo publica en `/api/files`.
+Es el unico servicio en **Quarkus**: no tiene Actuator (su salud es `http://localhost:8093/q/health/ready`
+y sus metricas, `/q/metrics`, con `ops-metrics` de `mto-files-api`), ni RabbitMQ, ni cuenta de servicio, ni
+perfiles propios: quien ve, anade o quita los ficheros de un elemento lo dicen los roles del modulo de ese
+elemento (`maintenance-read`, `maintenance-write`, `maintenance-delete`), y que el elemento existe se lo
+pregunta a `mto-maintenance` con el token de la persona, solo al subir. Por eso se levanta con el perfil
+`maintenance`; sin el, lo subido se sigue viendo y subir dice que no puede.
+
+Los bytes no van a la base sino a un almacenamiento S3. En lo desplegado es Cloudflare R2; aqui, un
+**SeaweedFS** (Apache-2.0) del mismo perfil, `files-s3`, con su volumen (`files_s3_data`: lo subido
+sobrevive a un reinicio) y sin puertos publicados: solo le habla `mto-files`, por la red de compose
+(`http://files-s3:8333`). Sus credenciales son las de `.env` (`MTO_FILES_S3_ACCESS_KEY_ID` y
+`MTO_FILES_S3_SECRET_ACCESS_KEY`), y un servicio de una sola vez, `files-s3-bucket`, crea el bucket
+`mto-files` si no existe antes de que arranque `mto-files`. Si `mto-files` se arranca desde el IDE, su S3 es
+el de su modo de desarrollo (su README): este no se publica en el host. `docker compose down -v` borra
+tambien las fotos. Lleva `build` ademas de `image`, como `mto-production`. En un volumen de PostgreSQL que
+ya existia, su base hay que crearla a mano (abajo, «Una base nueva en un stack ya levantado»).
+
 ### Trabajar sobre un servicio
 
 Levanta todo, para el que vayas a tocar y arrancalo desde el IDE contra esta misma
@@ -269,6 +289,7 @@ MTO_STOCK_URL=http://host.docker.internal:8080
 | `mto-field` (segunda replica, perfil `field-cluster`) | 8088 (Actuator; gRPC en 9095) |
 | `mto-resources` | 8089 |
 | `mto-production` | 8091 |
+| `mto-files` | 8093 (Quarkus: salud en `/q/health/ready`; su S3 local, SeaweedFS, no publica puerto) |
 | `mto-gateway` | 8090 |
 | Keycloak | 8082 (management 9000) |
 | Jaeger | 16686 (OTLP HTTP 4318, gRPC 4317) |
@@ -327,10 +348,11 @@ Esta es la parte que antes no tenia dueño. Ahora se ensambla en un orden fijo:
 | 5b | `mto-users-partial-import.json` | users | `mto-users-api`, `mto-users-svc`, sus permisos y los perfiles `mto-users-*` |
 | 5c | `mto-field-partial-import.json` | field | `mto-field-api`, `mto-field-svc`, sus permisos y los perfiles `mto-field-*`. Su cuenta de servicio nombra `mto-maintenance-api`, que ya existe, y el responsable `notification-inbox` y `notification-activity-read` de `mto-notification-api`, que va la primera |
 | 5d | `mto-production-partial-import.json` | production | `mto-production-api`, sus permisos, los perfiles `mto-production-*` y la cuenta de servicio `mto-production-svc`. Detras de las de configuracion, almacen, recursos y notificaciones, cuyos roles nombran sus perfiles |
-| 5e | `mto-backoffice-partial-import.json` | backoffice | `mto-backoffice`, el cliente de login del backoffice web (confidencial, Authorization Code) con los audience mapper hacia los ocho API; no declara roles |
-| 6 | `keycloak/mto-ops-cross-service.json` | platform | `mto-ops`, que agrupa el Actuator de **los ocho** (y la bandeja, el registro y la administracion de `mto-notification`) |
+| 5e | `mto-files-partial-import.json` | files | `mto-files-api` y su unico rol, `ops-metrics`. Ni perfiles ni cuenta de servicio: los permisos sobre los ficheros de un modulo son los roles de ese modulo. No nombra nada de nadie |
+| 5f | `mto-backoffice-partial-import.json` | backoffice | `mto-backoffice`, el cliente de login del backoffice web (confidencial, Authorization Code) con los audience mapper hacia todos los API; no declara roles |
+| 6 | `keycloak/mto-ops-cross-service.json` | platform | `mto-ops`, que agrupa el Actuator de **todos** y las metricas de `mto-files` (y la bandeja, el registro y la administracion de `mto-notification`) |
 | 6b | `keycloak/mto-positions-cross-service.json` | platform | los perfiles de puesto `mto-position-*` (abajo), que nombran roles de seis API: detras de todas las parciales y delante de los usuarios de desarrollo, que los llevan |
-| 6c | `keycloak/mto-metrics-cross-service.json` | platform | `mto-metrics-svc`, la cuenta de servicio con la que Prometheus raspa `/actuator/prometheus` de los ocho API en OpenShift (los ServiceMonitor de `deploy/`): confidencial, solo `client_credentials`, con los ocho audience mapper; sus roles, en el paso 8 |
+| 6c | `keycloak/mto-metrics-cross-service.json` | platform | `mto-metrics-svc`, la cuenta de servicio con la que Prometheus raspa `/actuator/prometheus` de cada API (`/q/metrics` en `mto-files`) en OpenShift (los ServiceMonitor de `deploy/`): confidencial, solo `client_credentials`, con un audience mapper por API; sus roles, en el paso 8 |
 | 7 | `mto-notification-dev.json` / `mto-configuration-dev.json` / `mto-stock-dev.json` / `mto-maintenance-dev.json` / `mto-users-dev.json` / `mto-field-dev.json` / `mto-resources-dev.json` / `mto-production-dev.json` / `mto-backoffice-dev.json` | cada servicio | usuarios de desarrollo (por `partialImport`; los de puesto, en `mto-resources-dev.json`) y secretos locales de las cuentas de servicio y del cliente `mto-backoffice` (por la API de administracion, sobre el cliente ya importado) |
 | 8 | *(API de administracion)* | platform | `stock-read` y `stock-write` para las cuentas de servicio `mto-maintenance-svc` y `mto-production-svc`; `view-users`, `query-users`, `manage-users`, `view-clients`, `query-clients` y `view-realm` de `realm-management` para `mto-users-svc`; `view-events`, `view-users`, `query-users`, `view-clients`, `query-clients` y `view-realm` para `mto-notification-svc`; `maintenance-read` y `maintenance-write` de `mto-maintenance-api` para `mto-field-svc`; `view-users`, `query-users` y `view-realm` para `mto-resources-svc`; `resources-telematics-write` de `mto-resources-api` para `mto-telematics-svc`; `ops-metrics` de los ocho API para `mto-metrics-svc` |
 | 9 | *(API de administracion)* | platform | los eventos del realm tal como los declara `mto-realm.json` (`events/config` y el atributo `adminEventsExpiration`) y, si se aplican los usuarios de desarrollo, el `smtpServer` hacia Mailpit de `mto-realm-local.json` |
@@ -384,7 +406,7 @@ una vez, se quedaria sin ellos y `mto-notification` leeria una lista vacia sin q
 la API es reejecutable.
 
 **El orden no es un detalle.** Un compuesto solo puede nombrar roles de clientes que ya existan en
-el realm: `mto-ops-cross-service.json` nombra los ocho y `mto-positions-cross-service.json` seis, asi
+el realm: `mto-ops-cross-service.json` los nombra todos y `mto-positions-cross-service.json` seis, asi
 que van detras de las parciales que los crean; y la de `mto-notification` va la primera porque los
 perfiles de los demas nombraran sus permisos. Al reves Keycloak responde *App doesn't exist in role
 definitions* y no aplica nada. Con un usuario es peor, porque no falla: si lleva un perfil que aun no
@@ -567,9 +589,9 @@ ficheros **en el orden en que se aplican**, que ningun compuesto nombre un clien
 todavia no existe, que el realm base y el local no se separen, que el base no gane usuarios ni
 secretos **ni abra el password grant**, que los eventos del realm esten activados con los tipos
 que `mto-notification` necesita y sin los de maquina, que todo cliente de login (`mto-frontend` y
-`mto-backoffice`) emita audiencia para los ocho API, que ningun cliente se declare dos veces con
+`mto-backoffice`) emita audiencia para todos los API, que ningun cliente se declare dos veces con
 contenido distinto, que ningun texto se pase del ancho de su columna en Keycloak, que `mto-ops`
-cubra el Actuator de los ocho servicios, que `mto-metrics-svc` sea solo una cuenta de servicio y emita
+cubra el Actuator (o las metricas) de todos los servicios, que `mto-metrics-svc` sea solo una cuenta de servicio y emita
 audiencia hacia todo API con `ops-metrics`, que los perfiles de puesto sean planos y se llamen
 `mto-position-*`, y que ningun usuario de desarrollo lleve un perfil ni entre en un grupo que
 todavia no existen cuando se importa.
@@ -579,7 +601,7 @@ diferencia de flags entre los dos es precisamente lo que deja el stack local pro
 autorizacion distinta de la real. Las diferencias deliberadas se declaran en
 `DELTAS_DE_CLIENTE_PERMITIDOS`, con el motivo al lado.
 
-Lo ejecuta el CI de este repositorio, que hace checkout de los diez.
+Lo ejecuta el CI de este repositorio, que hace checkout de todos los hermanos.
 
 ### Y que Keycloak se queda con lo que dicen
 
@@ -725,7 +747,7 @@ exige `down -v`.
 
 ### Una base nueva en un stack ya levantado
 
-Una base que se anade despues (las de `mto-notification`, `mto-field`, `mto-resources` y `mto-production` lo fueron)
+Una base que se anade despues (las de `mto-notification`, `mto-field`, `mto-resources`, `mto-production` y `mto-files` lo fueron)
 no aparece sola en un volumen que ya existia, porque el init no vuelve a ejecutarse. No hace falta
 `down -v` ni perder datos: el guion es reejecutable (crea solo lo que no existe), asi que basta con
 recrear `postgres` para que lleve las variables nuevas y pasarselo a `psql` dentro del contenedor:

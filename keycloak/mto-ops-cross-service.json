@@ -51,6 +51,9 @@
               "production-read",
               "ops-metrics",
               "ops-write"
+            ],
+            "mto-files-api": [
+              "ops-metrics"
             ]
           }
         }

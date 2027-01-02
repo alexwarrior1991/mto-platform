@@ -3,7 +3,7 @@
     {
       "clientId": "mto-metrics-svc",
       "name": "Cuenta de servicio de las metricas",
-      "description": "La pide el ServiceMonitor de cada servicio (client_credentials) para raspar /actuator/prometheus, que pide ops-metrics del API de ese servicio y su audiencia. Solo ops-metrics: ni ops-write ni ningun permiso de negocio.",
+      "description": "La pide el ServiceMonitor de cada servicio (client_credentials) para raspar sus metricas, que piden ops-metrics del API de ese servicio y su audiencia. Solo ops-metrics: ni ops-write ni ningun permiso de negocio.",
       "enabled": true,
       "publicClient": false,
       "standardFlowEnabled": false,
@@ -97,6 +97,16 @@
           "protocolMapper": "oidc-audience-mapper",
           "config": {
             "included.client.audience": "mto-production-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        },
+        {
+          "name": "audiencia-mto-files-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "mto-files-api",
             "access.token.claim": "true",
             "id.token.claim": "false"
           }

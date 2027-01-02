@@ -8,7 +8,7 @@
 # que un rol se pueda cambiar en el mismo commit que el codigo que lo comprueba (SecurityRoles).
 #
 # EL ORDEN IMPORTA. Un compuesto solo puede nombrar roles de clientes que ya existan en el realm:
-# mto-ops-cross-service.json nombra los ocho y mto-positions-cross-service.json seis, asi que van
+# mto-ops-cross-service.json los nombra todos y mto-positions-cross-service.json seis, asi que van
 # DESPUES de las parciales que los crean; y la de mto-notification va la PRIMERA, porque los perfiles
 # de los demas nombraran sus permisos. Al reves Keycloak responde "App doesn't exist in role
 # definitions" y no aplica nada. Y un usuario solo puede llevar un perfil que ya exista: los ficheros
@@ -18,7 +18,7 @@
 #   ./keycloak/apply-partials.sh                 # con los usuarios de desarrollo
 #   ./keycloak/apply-partials.sh --no-dev-users  # solo clientes, roles y perfiles
 #
-# Espera los nueve repositorios de servicio como hermanos en el mismo directorio.
+# Espera los diez repositorios de servicio como hermanos en el mismo directorio.
 
 set -euo pipefail
 
@@ -60,15 +60,19 @@ FICHEROS=(
   # El control de produccion: sus perfiles nombran roles de mto-configuration-api, mto-resources-api,
   # mto-stock-api y mto-notification-api, y su cuenta de servicio, mto-stock-api; todos existen ya.
   "$HERMANOS/mto-production/keycloak/mto-production-partial-import.json"
+  # Los ficheros: solo el cliente mto-files-api y su ops-metrics. Ni perfiles ni cuenta de servicio: los
+  # permisos sobre los ficheros de un modulo son los roles de ese modulo. No nombra nada de nadie; va
+  # delante del backoffice y de las cruzadas, que si lo nombran a el.
+  "$HERMANOS/mto-files/keycloak/mto-files-partial-import.json"
   # El backoffice web solo aporta su cliente de login (Authorization Code con secreto) con los
-  # audience mapper hacia los ocho API: no declara roles, comprueba los de mto-configuration-api.
+  # audience mapper hacia todos los API: no declara roles, comprueba los de mto-configuration-api.
   "$HERMANOS/mto-backoffice/keycloak/mto-backoffice-partial-import.json"
   "$AQUI/mto-ops-cross-service.json"
   # Los perfiles de puesto (operario, jefe de equipo, supervisor...): cruzan siete servicios, asi que
   # van detras de todas sus parciales. Los usuarios de puesto de mto-resources-dev.json los nombran.
   "$AQUI/mto-positions-cross-service.json"
-  # La cuenta de servicio con la que los ServiceMonitor de OpenShift raspan /actuator/prometheus:
-  # audiencia hacia los ocho API, que ya existen; sus roles (solo ops-metrics) se conceden abajo.
+  # La cuenta de servicio con la que los ServiceMonitor de OpenShift raspan las metricas de cada servicio:
+  # audiencia hacia todos los API, que ya existen; sus roles (solo ops-metrics) se conceden abajo.
   "$AQUI/mto-metrics-cross-service.json"
 )
 
@@ -101,7 +105,7 @@ for fichero in "${FICHEROS[@]}" ${DESARROLLO[@]+"${DESARROLLO[@]}"}; do
 done
 if [[ $faltan -eq 1 ]]; then
   echo >&2
-  echo "Los diez repositorios tienen que estar como hermanos en $HERMANOS." >&2
+  echo "Los once repositorios tienen que estar como hermanos en $HERMANOS." >&2
   exit 1
 fi
 
@@ -378,11 +382,11 @@ conceder_roles_de_servicio mto-telematics-svc mto-resources-api resources-telema
 # stock-write de mto-stock-api, como mto-maintenance-svc.
 conceder_roles_de_servicio mto-production-svc mto-stock-api stock-read stock-write
 
-# Las metricas de cada servicio (/actuator/prometheus) piden ops-metrics de SU API. La cuenta con la que
-# las raspa Prometheus lleva ese rol en los ocho y nada mas: ni ops-write ni un permiso de negocio, que
+# Las metricas de cada servicio (/actuator/prometheus; en mto-files, que es Quarkus, /q/metrics) piden
+# ops-metrics de SU API. La cuenta con la que las raspa Prometheus lleva ese rol en todos y nada mas: ni ops-write ni un permiso de negocio, que
 # es la diferencia con el perfil mto-ops de una persona.
 for api in mto-configuration-api mto-stock-api mto-gateway-api mto-maintenance-api mto-users-api \
-           mto-notification-api mto-field-api mto-resources-api mto-production-api; do
+           mto-notification-api mto-field-api mto-resources-api mto-production-api mto-files-api; do
   conceder_roles_de_servicio mto-metrics-svc "$api" ops-metrics
 done
 

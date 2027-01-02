@@ -83,7 +83,7 @@ ROLES_DE_SERVICIO = [
     ("mto-resources-svc", "realm-management", {"view-users", "query-users", "view-realm"}),
     ("mto-telematics-svc", "mto-resources-api", {"resources-telematics-write"}),
     ("mto-production-svc", "mto-stock-api", {"stock-read", "stock-write"}),
-    # Prometheus raspa /actuator/prometheus de cada servicio con esta cuenta: solo ops-metrics, en los ocho.
+    # Prometheus raspa /actuator/prometheus de cada servicio con esta cuenta: solo ops-metrics, en todos.
     *[("mto-metrics-svc", api, {"ops-metrics"}) for api in CLIENTES_API],
 ]
 
@@ -115,6 +115,7 @@ def ficheros(raiz):
         raiz / "mto-users" / "keycloak" / "mto-users-partial-import.json",
         raiz / "mto-field" / "keycloak" / "mto-field-partial-import.json",
         raiz / "mto-production" / "keycloak" / "mto-production-partial-import.json",
+        raiz / "mto-files" / "keycloak" / "mto-files-partial-import.json",
         raiz / "mto-backoffice" / "keycloak" / "mto-backoffice-partial-import.json",
         plataforma / "mto-ops-cross-service.json",
         plataforma / "mto-positions-cross-service.json",
@@ -359,7 +360,7 @@ def main():
         "--repos",
         type=Path,
         default=Path(__file__).resolve().parent.parent.parent,
-        help="Directorio que contiene los diez repositorios como hermanos.",
+        help="Directorio que contiene los once repositorios como hermanos.",
     )
     parser.add_argument(
         "--no-dev-users",

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Comprueba que las piezas del realm 'mto' repartidas por los diez repositorios encajan.
+"""Comprueba que las piezas del realm 'mto' repartidas por los once repositorios encajan.
 
 Los ficheros de keycloak/ no los compila nadie: un error en ellos no se descubre hasta que alguien
 levanta el stack o, peor, hasta que se importa en un entorno. Y desde que el realm se ensambla a
@@ -12,7 +12,7 @@ repositorio. Solo libreria estandar: este es un repositorio de composes y no se 
 Uso:
     python3 scripts/check_realm_consistency.py [--repos DIR]
 
-DIR es el directorio que contiene los diez repositorios como hermanos (por defecto, el padre de
+DIR es el directorio que contiene los once repositorios como hermanos (por defecto, el padre de
 este repositorio).
 """
 
@@ -32,6 +32,7 @@ CLIENTES_API = (
     "mto-field-api",
     "mto-resources-api",
     "mto-production-api",
+    "mto-files-api",
 )
 
 # Los eventos de acceso que mto-notification necesita leer del realm. Sin LOGIN y LOGIN_ERROR no
@@ -101,7 +102,7 @@ def leer(ruta):
     if not ruta.is_file():
         raise SystemExit(
             f"No se encuentra {ruta}.\n"
-            "Los diez repositorios tienen que estar como hermanos en el mismo directorio; "
+            "Los once repositorios tienen que estar como hermanos en el mismo directorio; "
             "usese --repos para indicar otro."
         )
     with ruta.open(encoding="utf-8") as f:
@@ -453,8 +454,8 @@ def el_perfil_de_explotacion_cubre_los_tres(orden, cruzado, problemas):
 def la_cuenta_de_metricas_llega_a_todo_api_con_metricas(orden, metricas, problemas):
     """mto-metrics-svc emite audiencia hacia todo API que declara ops-metrics, y no hace nada mas.
 
-    Prometheus raspa /actuator/prometheus de cada servicio con un token de esa cuenta, y siete de los
-    ocho servicios validan que su clientId este en 'aud': un API nuevo con metricas y sin su audience
+    Prometheus raspa las metricas de cada servicio (/actuator/prometheus; /q/metrics en mto-files) con un
+    token de esa cuenta, y casi todos validan que su clientId este en 'aud': un API nuevo con metricas y sin su audience
     mapper aqui se quedaria sin raspar, con un 401 en el ServiceMonitor que nadie mira. Y es una cuenta
     de servicio, no un cliente de login: si abriera el flujo de codigo, cualquiera podria entrar con ella.
     """
@@ -622,7 +623,7 @@ def main():
         "--repos",
         type=Path,
         default=Path(__file__).resolve().parent.parent.parent,
-        help="Directorio que contiene los diez repositorios como hermanos.",
+        help="Directorio que contiene los once repositorios como hermanos.",
     )
     args = parser.parse_args()
 
@@ -650,12 +651,14 @@ def main():
         ("mto-field-partial-import.json", leer(raiz / "mto-field" / "keycloak" / "mto-field-partial-import.json")),
         # Sus perfiles nombran roles de configuracion, recursos, almacen y notificaciones, que ya existen.
         ("mto-production-partial-import.json", leer(raiz / "mto-production" / "keycloak" / "mto-production-partial-import.json")),
+        # El servicio de ficheros: solo su cliente y su ops-metrics; no nombra nada de nadie.
+        ("mto-files-partial-import.json", leer(raiz / "mto-files" / "keycloak" / "mto-files-partial-import.json")),
         ("mto-backoffice-partial-import.json", leer(raiz / "mto-backoffice" / "keycloak" / "mto-backoffice-partial-import.json")),
         ("mto-ops-cross-service.json", cruzado),
         # Nombra roles de seis API: detras de todas las parciales. Y delante de los ficheros de
         # desarrollo, porque los usuarios de puesto de mto-resources-dev.json llevan sus perfiles.
         ("mto-positions-cross-service.json", puestos),
-        # La cuenta de las metricas: audiencia hacia los ocho API, que ya existen.
+        # La cuenta de las metricas: audiencia hacia todos los API, que ya existen.
         ("mto-metrics-cross-service.json", metricas),
         ("mto-notification-dev.json", leer(raiz / "mto-notification" / "keycloak" / "mto-notification-dev.json")),
         ("mto-configuration-dev.json", leer(raiz / "mto-configuration" / "keycloak" / "mto-configuration-dev.json")),

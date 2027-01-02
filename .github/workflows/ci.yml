@@ -311,6 +311,8 @@ jobs:
           helm lint charts/mto-realm -f values/base/realm.yaml -f values/local/common.yaml
           helm lint charts/mto-service -f values/base/spring.yaml -f values/base/rabbitmq.yaml \
             -f values/base/field.yaml -f values/local/common.yaml -f values/local/field.yaml
+          # El unico servicio que no es Spring: sin spring.yaml, con sus sondas y sus metricas de Quarkus.
+          helm lint charts/mto-service -f values/base/files.yaml -f values/crc/common.yaml
           helm lint charts/mto-infra -f values/staging/common.yaml -f values/staging/infra.yaml
           helm lint charts/mto-realm -f values/base/realm.yaml -f values/staging/common.yaml
           helm lint charts/mto-service -f values/base/spring.yaml -f values/base/rabbitmq.yaml \
@@ -361,13 +363,13 @@ jobs:
           if grep -n -E '^kind: (ServiceMonitor|Certificate|HorizontalPodAutoscaler|PodDisruptionBudget)$' "$crc"/mto-*.yaml; then
             echo "El entorno crc renderiza algo que OpenShift Local no atiende"; exit 1
           fi
-          for release in notification configuration stock users maintenance resources production field gateway backoffice; do
+          for release in notification configuration stock users maintenance files resources production field gateway backoffice; do
             grep -q 'name: truststore' "$crc/mto-$release.yaml" || { echo "mto-$release no monta la CA del router"; exit 1; }
           done
           if grep -q 'truststore' "$crc/mto-frontend.yaml"; then
             echo "El frontal (nginx) lleva el almacen de confianza de una JVM"; exit 1
           fi
-          test "$(grep -c '^kind: Application$' "$crc/00-apps.yaml")" = 13
+          test "$(grep -c '^kind: Application$' "$crc/00-apps.yaml")" = 14
           test "$(grep -c '^kind: Application$' "$RUNNER_TEMP/render/crc-mini/00-apps.yaml")" = 6
           if helm template x apps -f apps/values-crc.yaml --set 'disabledApplications={no-existe}' >/dev/null 2>&1; then
             echo "El chart acepto apagar una Application que no existe"; exit 1

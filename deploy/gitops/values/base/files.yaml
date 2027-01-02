@@ -1,0 +1,67 @@
+# mto-files: los ficheros de los modulos (hoy, las fotos de los defectos de mantenimiento). Es Quarkus, no
+# Spring Boot: NO lleva values/base/spring.yaml (ni SPRING_*, ni Actuator) ni rabbitmq.yaml, y este fichero
+# trae todo lo suyo. Sus datos van a su base de PostgreSQL y los bytes a un almacenamiento S3 de fuera del
+# cluster (Cloudflare R2; mto-files/docs/cloudflare-r2.md): PostgreSQL y el bucket se copian juntos.
+name: mto-files
+image:
+  repository: ghcr.io/alexwarrior1991/mto-files
+  pullPolicy: Always
+
+env:
+  SERVER_PORT: "8080"
+  DATABASE_URL: jdbc:postgresql://mto-postgres-rw:5432/mto_files
+  # El pool de Quarkus (Agroal) da 20 conexiones si no se dice; 10, como el Hikari de los demas, que es con lo
+  # que esta echada la cuenta de postgres.parameters.max_connections (charts/mto-infra/values.yaml).
+  QUARKUS_DATASOURCE_JDBC_MAX_SIZE: "10"
+  KEYCLOAK_ISSUER_URI: "{{ .Values.global.keycloakUrl }}/realms/mto"
+  # A quien se pregunta, con el token de la persona, si el elemento existe antes de guardar su fichero.
+  MTO_MAINTENANCE_URL: http://mto-maintenance:8080
+  # El S3 del entorno. De ejemplo, como los hosts de common.yaml: el endpoint es el de la cuenta de Cloudflare
+  # (https://<cuenta>.r2.cloudflarestorage.com, o <cuenta>.eu.r2... con jurisdiccion de la UE) y la region de
+  # R2 es siempre auto. Cada entorno, su bucket y su token: el de produccion, en values/prod/files.yaml.
+  S3_ENDPOINT: https://cuenta.r2.cloudflarestorage.com
+  S3_REGION: auto
+  MTO_FILES_BUCKET: mto-files-dev
+  # El tope de espacio propio, por debajo de los 10 GB gratuitos de R2. Se cuenta por base de datos: dos
+  # entornos que compartan bucket suman, y cada uno solo ve lo suyo.
+  MTO_FILES_QUOTA_BYTES: "9000000000"
+  # Procesar una foto es descodificarla entera en memoria (hasta 50 megapixeles): la JVM usa por defecto un
+  # cuarto del limite del contenedor, que no da para una grande.
+  JAVA_OPTS: -XX:MaxRAMPercentage=60
+  # Sin trazas: su exportador OTLP no es el de los Spring (global.tracing lleva la URL de /v1/traces), y hasta
+  # que un entorno tenga colector no se ha probado con ninguno.
+  OTEL_SDK_DISABLED: "true"
+
+secretEnv:
+  DATABASE_USERNAME:
+    secret: mto-db-files
+    key: username
+  DATABASE_PASSWORD:
+    secret: mto-db-files
+    key: password
+  # El token de R2 del bucket de este entorno («Object Read & Write» solo sobre el): lo crea el role secrets
+  # de deploy/ansible desde el vault (vault_files_s3), o deploy/local/secrets.sh.
+  S3_ACCESS_KEY_ID:
+    secret: mto-files-s3
+    key: access-key-id
+  S3_SECRET_ACCESS_KEY:
+    secret: mto-files-s3
+    key: secret-access-key
+
+# Las sondas de Quarkus (SmallRye Health), no las de Actuator. La de disponibilidad mira la base y NO el S3: una
+# caida de R2 no saca los pods del Service, y lo ya subido no se ve pero todo lo demas contesta (y lo dice).
+probes:
+  liveness:
+    path: /q/health/live
+  readiness:
+    path: /q/health/ready
+  # Flyway y el arranque de Quarkus, que es de pocos segundos: el margen es el de los Spring y sobra.
+  startup:
+    path: /q/health/live
+
+# /q/metrics pide ops-metrics de mto-files-api y su audiencia: el token, de mto-metrics-svc, como los demas.
+serviceMonitor:
+  enabled: true
+  path: /q/metrics
+  oauth2:
+    tokenUrl: "{{ .Values.global.keycloakUrl }}/realms/mto/protocol/openid-connect/token"

@@ -160,6 +160,10 @@ Rellena `inventories/crc/group_vars/all/vault.yml`:
 - Todo lo demas **te lo inventas**: aqui no hay nada que proteger, pero tienen que tener su longitud (16
   caracteres; la firma de los mensajes, 32). Uno distinto cada vez:
   `openssl rand -base64 32 | tr -d '/+=' | cut -c1-32`.
+- `vault_files_s3`: el token de un bucket de pruebas de Cloudflare R2 si quieres guardar fotos (y su endpoint
+  y su bucket en `gitops/values/crc/files.yaml` de tu rama: `env.S3_ENDPOINT` y `env.MTO_FILES_BUCKET`); si
+  no, dos valores inventados: `mto-files` arranca igual y subir una foto falla. En el tamano mini no se
+  despliega.
 - `vault_smtp_*`, vacios (no hay correo). `vault_ghcr_*` y `vault_git_token`, vacios si las imagenes y los
   repositorios son publicos; si no, un token de GitHub con `read:packages` y otro con lectura de los
   repositorios (con el segundo, Argo CD y el Job del realm leen de GitHub).

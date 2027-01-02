@@ -1,0 +1,10 @@
+# La imagen de produccion de mto-files: el sha-<commit> que publico su CI (ghcr.io/alexwarrior1991/mto-files) y que
+# ya paso por staging. Vacia, o latest, el chart no renderiza (deploy/README.md, Promover a produccion).
+image:
+  tag: ""
+
+# El bucket de produccion, solo suyo y privado, con su propio token de R2 en el vault de produccion
+# (vault_files_s3). El endpoint de values/base/files.yaml es de ejemplo: aqui va el de la cuenta de Cloudflare.
+env:
+  S3_ENDPOINT: https://cuenta.r2.cloudflarestorage.com
+  MTO_FILES_BUCKET: mto-files

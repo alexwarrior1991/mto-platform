@@ -121,13 +121,14 @@ entorno (`ansible/vault.example.yml` dice que lleva; el real se cifra con `ansib
 
 | Secret | claves | lo leen |
 |---|---|---|
-| `mto-db-<servicio>` (configuration, stock, maintenance, notification, field, resources, keycloak) | `username`, `password` (basic-auth) | CloudNativePG (el rol de la base) y el servicio |
+| `mto-db-<servicio>` (configuration, stock, maintenance, notification, field, resources, production, files, keycloak) | `username`, `password` (basic-auth) | CloudNativePG (el rol de la base) y el servicio |
 | `mto-rabbitmq-default-user` | `username`, `password` | lo genera el operador de RabbitMQ; los servicios |
 | `mto-redis` | `password` | Redis, `mto-configuration` y `mto-stock` |
 | `mto-messaging` | `signature-secret` | todos los que publican o consumen (la misma firma para todos) |
 | `mto-keycloak-admin` | `username`, `password` | Keycloak (administrador de arranque) y los Jobs del realm |
 | `mto-keycloak-client-secrets` | `KC_CLIENT_SECRET_<CLIENTID>` (los nueve clientes confidenciales) y `KC_SMTP_PASSWORD` | el Job del realm (los pone en Keycloak) y cada servicio el suyo |
 | `mto-smtp` | `username`, `password` | `mto-notification` |
+| `mto-files-s3` | `access-key-id`, `secret-access-key` | `mto-files`: el token de R2 del bucket de ese entorno (`vault_files_s3`). El endpoint y el bucket no son secretos: `S3_ENDPOINT` y `MTO_FILES_BUCKET` de `values/<entorno>/files.yaml` |
 | `ghcr-pull` | `.dockerconfigjson` | la cuenta `default` del proyecto, si las imagenes son privadas (`vault_ghcr_token`; vacio, no se crea) |
 | `mto-git` | `token` | el Job del realm, si los repositorios son privados (`vault_git_token`; vacio, no se crea, o se quita). El chart lo nombra siempre (`git.tokenSecret`) como opcional: si existe clona con el, si no, sin credenciales |
 
@@ -159,7 +160,7 @@ otro repositorio: el realm se vuelve a aplicar al cambiar `git.revision` o los `
 promueve: llega vacia, y sin ella, o con una rama, el chart no renderiza (*Promover a produccion*).
 
 `mto-metrics-svc` (`keycloak/mto-metrics-cross-service.json`) es la cuenta con la que Prometheus raspa
-`/actuator/prometheus`: `ops-metrics` de los ocho API y sus ocho audiencias.
+`/actuator/prometheus` (y `/q/metrics` de `mto-files`): `ops-metrics` de cada API y su audiencia.
 
 ## El tema de login
 
@@ -209,8 +210,16 @@ Lo que cada servicio necesita para correr con mas de una, y donde esta:
   nginx no usa los dominios de busqueda).
 - Ningun pod recibe las variables de enlace de los Services (`enableServiceLinks: false`): `MTO_STOCK_PORT`
   y las demas se leerian como propiedades.
-- Las conexiones a PostgreSQL: siete servicios con su pool de 10 y el HPA al maximo, mas Keycloak con 20 por
+- Las conexiones a PostgreSQL: ocho servicios con su pool de 10 y el HPA al maximo, mas Keycloak con 20 por
   instancia; `max_connections` de `mto-infra` lleva la cuenta.
+- **`mto-files` es Quarkus, no Spring**: su Application no lee `values/base/spring.yaml` ni `rabbitmq.yaml`, y
+  `values/base/files.yaml` trae todo lo suyo: sus variables, sus sondas (`/q/health/live` y `/q/health/ready`) y
+  sus metricas (`/q/metrics`). Guarda los bytes **fuera del cluster**, en un bucket de Cloudflare R2 por S3
+  (`mto-files/docs/cloudflare-r2.md`): cada entorno, su bucket y su token (`mto-files-s3`), y el endpoint de
+  `files.yaml`, que llega **de ejemplo**, como los hosts. Su sonda de disponibilidad no mira el S3: con R2 caido
+  (o sin bucket todavia) los pods siguen en servicio, y subir o ver una foto dice que no puede. PostgreSQL y el
+  bucket se copian juntos: uno sin el otro no sirve. Va detras de `mto-maintenance`, al que pregunta por cada
+  defecto al subir su foto, y el gateway lo publica en `/api/files`.
 - **Un pod que se va no corta peticiones.** Al borrarlo (un despliegue, un escalado a la baja, un nodo que se
   vacia), Kubernetes lo saca de los endpoints del Service y le manda el SIGTERM a la vez, pero el router y
   los demas pods tardan unos segundos en enterarse y le siguen llamando. El chart le pone un `preStop` que
@@ -283,11 +292,11 @@ sincronizar, con el motivo, en vez de desplegar lo ultimo que se publico. Cada s
   `oc -n mto-staging get deploy mto-<servicio> -o jsonpath='{.spec.template.spec.containers[0].image}'` da la
   imagen, y `oc -n mto-staging get pod -l app.kubernetes.io/name=mto-<servicio> -o jsonpath='{.items[0].status.containerStatuses[0].imageID}'`
   su digest, que es el de una de las `sha-` del paquete en GHCR.
-- **Donde.** En `values/prod/<servicio>.yaml`, `image.tag: sha-<commit>`, los diez: `notification`,
-  `configuration`, `stock`, `users`, `maintenance`, `resources`, `field`, `gateway`, `backoffice` y
-  `frontend`. Cada servicio la suya: no comparten commit.
+- **Donde.** En `values/prod/<servicio>.yaml`, `image.tag: sha-<commit>`, todos: `notification`,
+  `configuration`, `stock`, `users`, `maintenance`, `files`, `resources`, `field`, `production`, `gateway`,
+  `backoffice` y `frontend`. Cada servicio la suya: no comparten commit.
 - **El realm.** Tampoco sigue `master`: `git.revision` de `values/prod/realm.yaml` es una etiqueta puesta en
-  `mto-platform` y en los nueve repositorios que clona el Job (`git.repositories` del chart `mto-realm`), la
+  `mto-platform` y en los demas repositorios que clona el Job (`git.repositories` del chart `mto-realm`), la
   misma en todos, sobre los commits que staging tiene aplicados. Tiene que ser una etiqueta: el Job clona con
   `git clone --branch`, que no acepta un commit. **Llega vacia**; vacia, o con `master`, `main` o `HEAD`, el
   chart no renderiza y la Application `realm` queda sin sincronizar, con el motivo.
@@ -312,7 +321,8 @@ sincronizar, con el motivo, en vez de desplegar lo ultimo que se publico. Cada s
 ## Metricas
 
 Cada servicio Spring lleva un ServiceMonitor que pide un token a Keycloak con `mto-metrics-svc` (OAuth2
-`client_credentials`, su secreto en `mto-keycloak-client-secrets`) y raspa `/actuator/prometheus` con el. Lo
+`client_credentials`, su secreto en `mto-keycloak-client-secrets`) y raspa `/actuator/prometheus` con el;
+`mto-files`, que es Quarkus, lleva el mismo sobre `/q/metrics` (`serviceMonitor.path`). Lo
 lee la monitorizacion de proyectos de usuario de OpenShift, que el role `projects` activa. El backoffice y el
 frontal no exponen Prometheus.
 

@@ -6,6 +6,7 @@ disabledApplications:
   - notification
   - stock
   - maintenance
+  - files
   - resources
   - field
   - production

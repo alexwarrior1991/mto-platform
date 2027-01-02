@@ -135,7 +135,14 @@ recurso, `900s`), `MTO_KIND_CONFIG` (otro `kind.yaml`) y `MTO_LOCAL_OVERRIDES` (
 - **Otros values, sin tocar Git.** `deploy.sh` anade al final de los values de cada Application el fichero
   `deploy/local/overrides/<release>.yaml`, si existe (el directorio esta en `.gitignore`):
   `overrides/mto-users.yaml` con `image: {tag: sha-1a2b3c4}`, u `overrides/mto-realm.yaml` con
-  `git: {revision: mi-rama}` para probar las parciales de una rama que este en los diez repositorios.
+  `git: {revision: mi-rama}` para probar las parciales de una rama que este en todos los repositorios.
+- **Las fotos de `mto-files`.** En el cluster no hay S3: `mto-files` arranca y contesta (su sonda no lo mira),
+  pero subir o ver una foto falla. Para guardarlas de verdad, un bucket de pruebas de Cloudflare R2
+  (`mto-files/docs/cloudflare-r2.md`): su token en `MTO_FILES_S3_ACCESS_KEY_ID` y
+  `MTO_FILES_S3_SECRET_ACCESS_KEY` antes de `secrets.sh` (si el Secret `mto-files-s3` ya existe, borralo antes),
+  y su endpoint y su nombre en `overrides/mto-files.yaml`:
+  `env: {S3_ENDPOINT: "https://<cuenta>.r2.cloudflarestorage.com", MTO_FILES_BUCKET: mto-files-dev}`. El
+  entorno de compose si trae su S3 (SeaweedFS): para probar las fotos sin R2, ese.
 
 ## Como despliega: por ondas, sin Argo CD
 

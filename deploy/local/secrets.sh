@@ -10,6 +10,10 @@
 #   GHCR_USERNAME, GHCR_TOKEN   si las imagenes de ghcr.io son privadas: el pull secret ghcr-pull, enlazado a la
 #                               cuenta default, como el role projects (un token con read:packages)
 #   MTO_GIT_TOKEN               si los repositorios son privados: el Secret mto-git, con el que clona el Job del realm
+#   MTO_FILES_S3_ACCESS_KEY_ID, MTO_FILES_S3_SECRET_ACCESS_KEY
+#                               el token de R2 de un bucket de pruebas, para que mto-files guarde fotos de verdad
+#                               (y su endpoint, en deploy/local/overrides/mto-files.yaml). Sin ellas, unas de
+#                               relleno: mto-files arranca y contesta, y subir o ver una foto falla
 set -euo pipefail
 # shellcheck source=deploy/local/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
@@ -61,6 +65,7 @@ notification mto_notification_user
 field mto_field_user
 resources mto_resources_user
 production mto_production_user
+files mto_files_user
 keycloak keycloak
 USUARIOS
 
@@ -77,6 +82,12 @@ for cliente in MTO_CONFIGURATION_SVC MTO_MAINTENANCE_SVC MTO_USERS_SVC MTO_NOTIF
   clientes+=("KC_CLIENT_SECRET_$cliente=$(generar)")
 done
 crear mto-keycloak-client-secrets Opaque "${clientes[@]}" KC_SMTP_PASSWORD=
+
+paso "El S3 de mto-files"
+# No hay S3 en el cluster: el token de un bucket de R2 si se da, o uno de relleno con el que mto-files arranca
+# igual (su sonda no mira el S3).
+crear mto-files-s3 Opaque "access-key-id=${MTO_FILES_S3_ACCESS_KEY_ID:-sin-s3}" \
+  "secret-access-key=${MTO_FILES_S3_SECRET_ACCESS_KEY:-sin-s3}"
 
 paso "El correo (no hay servidor: vacio)"
 crear mto-smtp Opaque username= password=

@@ -18,6 +18,7 @@ vault_db_passwords:
   field: ""
   resources: ""
   production: ""
+  files: ""
   keycloak: ""
 
 vault_redis_password: ""
@@ -43,6 +44,13 @@ vault_keycloak_client_secrets:
   MTO_METRICS_SVC: ""
   MTO_BACKOFFICE: ""
 
+# El almacenamiento S3 de mto-files (Cloudflare R2): el token de API del bucket de ESTE entorno, con «Object
+# Read & Write» solo sobre el (mto-files/docs/cloudflare-r2.md). El endpoint y el nombre del bucket no son
+# secretos: van en deploy/gitops/values (S3_ENDPOINT y MTO_FILES_BUCKET de files.yaml).
+vault_files_s3:
+  access_key_id: ""
+  secret_access_key: ""
+
 # El correo de mto-notification y de Keycloak.
 vault_smtp_username: ""
 vault_smtp_password: ""
@@ -51,6 +59,6 @@ vault_smtp_password: ""
 vault_ghcr_username: ""
 vault_ghcr_token: ""
 
-# Los repositorios hermanos que clona el Job del realm, si son privados: un token con lectura de los diez
+# Los repositorios hermanos que clona el Job del realm, si son privados: un token con lectura de todos
 # (Secret mto-git, que el Job lee si existe). Vacio: sin Secret, y el Job clona sin credenciales.
 vault_git_token: ""

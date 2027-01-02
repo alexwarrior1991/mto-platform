@@ -19,8 +19,9 @@ postgres:
       memory: 1Gi
     limits:
       memory: 2Gi
-  # Cada replica de un servicio con base abre su pool entero (Hikari, 10): siete servicios (las bases de
-  # abajo) con el HPA al maximo de produccion (4) son 280, mas los dos Keycloak (keycloak.dbPoolMaxSize, 40
+  # Cada replica de un servicio con base abre su pool entero (Hikari, 10; el de mto-files, Agroal, tambien
+  # 10: QUARKUS_DATASOURCE_JDBC_MAX_SIZE): ocho servicios (las bases de
+  # abajo) con el HPA al maximo de produccion (4) son 320, mas los dos Keycloak (keycloak.dbPoolMaxSize, 40
   # entre los dos) y las del operador.
   # Subir un maxReplicas o un DATABASE_POOL_MAX_SIZE es revisar esta cuenta.
   parameters:
@@ -49,6 +50,9 @@ postgres:
     - name: mto_production
       owner: mto_production_user
       secret: mto-db-production
+    - name: mto_files
+      owner: mto_files_user
+      secret: mto-db-files
     - name: keycloak
       owner: keycloak
       secret: mto-db-keycloak
